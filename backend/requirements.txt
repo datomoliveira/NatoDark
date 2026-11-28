@@ -14,3 +14,4 @@ google-genai
 requests
 anthropic
 faster-whisper
+edge-tts

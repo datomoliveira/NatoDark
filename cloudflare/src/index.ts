@@ -212,6 +212,53 @@ export default {
         }, env);
       }
 
+      // Texto genérico: o backend local pede decisões de edição (queries de
+      // mídia, ritmo de corte, títulos) usando as chaves dos Secrets do Pages.
+      // Nunca substitui o render local — só devolve JSON/texto.
+      if (path === "/api/ai/text" && request.method === "POST") {
+        let body: Record<string, any>;
+        try {
+          body = (await request.json()) as Record<string, any>;
+        } catch {
+          return json({ erro: "Body JSON invalido." }, env, 400);
+        }
+        const prompt = String(body.prompt ?? "").trim();
+        if (!prompt) return json({ erro: "Informe o prompt." }, env, 400);
+
+        const escolhido = String(
+          body.provider ?? env.SCRIPT_PROVIDER ?? "auto",
+        ).trim().toLowerCase() as ProviderId | "auto";
+        if (escolhido !== "auto" && !(escolhido in PROVIDERS)) {
+          return json({ erro: "Provedor invalido." }, env, 400);
+        }
+
+        const resposta = await gerarComFallback(
+          env,
+          escolhido,
+          {
+            prompt,
+            system: String(
+              body.system ?? "Voce responde SOMENTE com JSON valido, sem markdown.",
+            ),
+            temperatura: Number(body.temperatura ?? 0.4),
+            maxTokens: Number(body.max_tokens ?? 4096),
+            modelo: String(body.model ?? env.SCRIPT_MODEL ?? "").trim(),
+          },
+          body.fallback !== false,
+        );
+
+        return json(
+          {
+            texto: resposta.texto,
+            provedor: resposta.provedor,
+            modelo: resposta.modelo,
+            tentativas: resposta.tentativas,
+            origem: "cloudflare-pages-secrets",
+          },
+          env,
+        );
+      }
+
       if (path === "/api/scripts/generate" && request.method === "POST") {
         return await gerarRoteiro(request, env);
       }

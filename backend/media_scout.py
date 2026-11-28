@@ -86,9 +86,23 @@ def _query_fallback(bloco: Dict[str, Any], tema: str, indice: int) -> Dict[str, 
 def _queries_com_llm(
     blocos: List[Dict[str, Any]], tema: str
 ) -> Optional[List[Dict[str, str]]]:
-    """Pede ao router (qualquer provedor) termos de busca em ingles, um por bloco."""
+    """Pede termos de busca por bloco: primeiro aos Secrets do Pages; se a ponte
+    falhar, usa o router local (gratuito) para nao travar a producao."""
     from llm_router import chamar_modelo
     from script_generator import _extrair_json
+
+    if os.environ.get("NATODARK_USE_CLOUDFLARE_AI", "1").strip().lower() not in (
+        "0", "false", "no", "off",
+    ):
+        try:
+            from cloudflare_bridge import planejar_queries
+
+            planejadas = planejar_queries(blocos, tema)
+            if planejadas:
+                print("[MediaScout] Queries de midia decididas no Cloudflare Pages (Secrets).")
+                return planejadas
+        except Exception as err:
+            print(f"[MediaScout] Cloudflare IA indisponivel ({err}); usando router local.")
 
     resumo = [
         {

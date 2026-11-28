@@ -251,6 +251,14 @@ class HypeRequest(BaseModel):
     limite: int = 10
     usar_llm: bool = True
 
+class AIPlanRequest(BaseModel):
+    tema: str
+    publico: str = "brasileiros que consomem conteúdo dark/dramático no YouTube"
+    duracao_segundos: float = 300.0
+    formato: str = "standard"
+    tom: str = "dark, dramático e direto"
+    projeto_id: Optional[str] = None
+
 class AudioParameters(BaseModel):
     volume: float
     fade_in: float
@@ -637,6 +645,52 @@ def hype_research_endpoint(body: HypeRequest):
         raise HTTPException(status_code=400, detail=str(err))
     except Exception as err:
         raise HTTPException(status_code=500, detail=f"Falha na pesquisa de hype: {err}")
+
+@app.get("/api/ai/status")
+def ai_status():
+    """Mostra se o backend usa os Secrets do Pages como cérebro textual."""
+    import cloudflare_bridge
+
+    return {
+        "ponte_cloudflare": cloudflare_bridge.ativo(),
+        "pages_url": cloudflare_bridge.PAGES_URL,
+        "com_api_key_local": bool(cloudflare_bridge.API_KEY),
+        "observacao": (
+            "As chaves ficam nos Secrets do Pages; o backend só recebe texto/JSON. "
+            "Mídia, TTS e render continuam locais."
+        ),
+    }
+
+@app.post("/api/ai/plano")
+def ai_plano(body: AIPlanRequest):
+    """
+    Decide roteiro + queries de mídia + ritmo de corte na Cloudflare (Secrets)
+    e devolve o plano pronto para a montagem local. Se projeto_id vier, salva
+    como roteiro do projeto com legendas desligadas.
+    """
+    import cloudflare_bridge
+
+    if not cloudflare_bridge.ativo():
+        raise HTTPException(status_code=400, detail="Ponte Cloudflare desligada.")
+    try:
+        plano = cloudflare_bridge.plano_de_edicao(
+            body.tema,
+            publico=body.publico,
+            duracao_segundos=body.duracao_segundos,
+            formato=body.formato,
+            tom=body.tom,
+        )
+    except (ValueError, RuntimeError) as err:
+        raise HTTPException(status_code=502, detail=str(err))
+    except Exception as err:
+        raise HTTPException(status_code=500, detail=f"Falha na IA da Cloudflare: {err}")
+
+    if body.projeto_id:
+        try:
+            plano["projeto"] = cloudflare_bridge.salvar_plano_no_projeto(body.projeto_id, plano)
+        except ValueError as err:
+            raise HTTPException(status_code=404, detail=str(err))
+    return plano
 
 @app.get("/api/youtube/config")
 def youtube_config():
