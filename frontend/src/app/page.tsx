@@ -1333,9 +1333,10 @@ export default function NatoDarkStudio() {
                   </div>
                 ) : (
                   <div className="nd-card-grid">
-                    {projects.map((proj) => (
+                    {projects.map((proj, idx) => (
                       <div
                         key={proj.id}
+                        style={{ animationDelay: `${Math.min(idx, 8) * 55}ms` }}
                         role="button"
                         tabIndex={0}
                         onClick={() => handleSelectProject(proj.id)}

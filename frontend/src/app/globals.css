@@ -45,6 +45,7 @@
   --dur-press: 140ms;
   --dur-fast: 180ms;
   --dur-ui: 240ms;
+  --dur-panel: 280ms;
 
   /* Compatibilidade com os aliases antigos usados no JSX. */
   --background: var(--bg);
@@ -246,6 +247,7 @@ img, video, canvas {
 }
 
 .nd-nav-item {
+  position: relative;
   padding: 8px 17px;
   border: 0;
   border-radius: 999px;
@@ -255,16 +257,42 @@ img, video, canvas {
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.nd-nav-item::after {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 22px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+  content: "";
+  transform: translateX(-50%) scaleX(0);
+  transition: transform var(--dur-ui) var(--ease-out);
 }
 
 .nd-nav-item:hover {
   color: var(--text);
 }
 
+.nd-nav-item:active {
+  transform: scale(0.97);
+}
+
 .nd-nav-item[aria-current="page"] {
   background: rgba(255, 255, 255, 0.085);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   color: var(--text);
+}
+
+.nd-nav-item[aria-current="page"]::after {
+  transform: translateX(-50%) scaleX(1);
 }
 
 .nd-topbar-end {
@@ -288,6 +316,10 @@ img, video, canvas {
   white-space: nowrap;
 }
 
+.nd-status-dot:not(.is-off):not(.is-warn) {
+  animation: nd-signal 2.6s var(--ease-in-out) infinite;
+}
+
 .nd-status-dot {
   width: 7px;
   height: 7px;
@@ -309,7 +341,12 @@ img, video, canvas {
 
 /* ---------- Layout ---------- */
 
+.nd-topbar {
+  animation: nd-header-in 320ms var(--ease-out) backwards;
+}
+
 .nd-main {
+  animation: nd-main-in 360ms var(--ease-out) 60ms backwards;
   width: 100%;
   max-width: 1500px;
   flex: 1;
@@ -340,6 +377,7 @@ img, video, canvas {
 }
 
 .nd-kicker {
+  animation: nd-rise 300ms var(--ease-out) 100ms backwards;
   display: block;
   margin-bottom: 10px;
   color: var(--accent);
@@ -351,6 +389,7 @@ img, video, canvas {
 }
 
 .nd-section-title {
+  animation: nd-rise 320ms var(--ease-out) 140ms backwards;
   font-family: var(--nd-font-display), sans-serif;
   font-size: clamp(30px, 3.4vw, 40px);
   font-weight: 700;
@@ -366,6 +405,7 @@ img, video, canvas {
 }
 
 .nd-section-subtitle {
+  animation: nd-rise 320ms var(--ease-out) 180ms backwards;
   max-width: 65ch;
   margin-top: 10px;
   color: var(--text-muted);
@@ -373,6 +413,7 @@ img, video, canvas {
 }
 
 .nd-section-actions {
+  animation: nd-rise 320ms var(--ease-out) 220ms backwards;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -395,6 +436,7 @@ img, video, canvas {
 /* ---------- Painéis ---------- */
 
 .nd-panel {
+  animation: nd-rise 300ms var(--ease-out) 60ms backwards;
   position: relative;
   min-width: 0;
   padding: 22px;
@@ -451,6 +493,8 @@ img, video, canvas {
 /* ---------- Botões ---------- */
 
 .nd-btn {
+  overflow: hidden;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -470,6 +514,21 @@ img, video, canvas {
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.nd-btn::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.14) 50%, transparent 80%);
+  content: "";
+  pointer-events: none;
+  transform: translateX(-120%);
+  transition: transform 420ms var(--ease-out);
+}
+
+.nd-btn:hover:not(:disabled)::after {
+  transform: translateX(120%);
 }
 
 .nd-btn:hover:not(:disabled) {
@@ -846,6 +905,7 @@ img, video, canvas {
 }
 
 .nd-project-card {
+  animation: nd-card-in 380ms var(--ease-out) backwards;
   position: relative;
   display: flex;
   min-height: 186px;
@@ -867,12 +927,21 @@ img, video, canvas {
 }
 
 .nd-project-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--line-strong);
+  transform: translateY(-4px);
+  border-color: rgba(255, 77, 63, 0.38);
   box-shadow: var(--shadow-pop);
 }
 
+.nd-project-card:hover .nd-frame {
+  opacity: 1;
+  transform: scaleX(1.12);
+}
+
 .nd-frame {
+  transform-origin: left center;
+  transition:
+    transform 320ms var(--ease-out),
+    opacity 200ms var(--ease-out);
   position: absolute;
   inset: 0 0 auto;
   height: 3px;
@@ -1157,6 +1226,8 @@ img, video, canvas {
 }
 
 .nd-progress-fill {
+  overflow: hidden;
+  position: relative;
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--accent), #ff8a72);
@@ -1197,14 +1268,12 @@ img, video, canvas {
   border-color: rgba(255, 107, 95, 0.32);
 }
 
-@starting-style {
-  .nd-toast {
-    opacity: 0;
-    transform: translateY(-12px) scale(0.98);
-  }
+.nd-toast {
+  animation: nd-toast-in 300ms var(--ease-out) both;
 }
 
 .nd-modal-backdrop {
+  animation: nd-fade 200ms var(--ease-out) both;
   position: fixed;
   inset: 0;
   z-index: 70;
@@ -1234,11 +1303,8 @@ img, video, canvas {
     transform var(--dur-ui) var(--ease-out);
 }
 
-@starting-style {
-  .nd-modal {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
+.nd-modal {
+  animation: nd-modal-in 280ms var(--ease-out) both;
 }
 
 .nd-modal-title {
@@ -1260,6 +1326,89 @@ img, video, canvas {
 }
 
 /* ---------- Motion ---------- */
+
+@keyframes nd-header-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nd-main-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nd-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nd-signal {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--success-dim);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(110, 231, 168, 0.03);
+  }
+}
+
+@keyframes nd-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes nd-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nd-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nd-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 
 @keyframes nd-rise {
   from {
