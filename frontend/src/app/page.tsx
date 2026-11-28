@@ -40,6 +40,137 @@ const API_BASE = (
     : "http://localhost:8000")
 ).replace(/\/$/, "");
 
+type StatusTone = "success" | "warning" | "error" | "info" | "accent" | "neutral";
+
+function toneForStatus(status?: string): StatusTone {
+  const value = (status || "").toLowerCase();
+  if (/pronto|ready|completed|sucesso/.test(value)) return "success";
+  if (/compilando|processando|downloading|analisando/.test(value)) return "warning";
+  if (/erro|error|falha|failed/.test(value)) return "error";
+  if (/expirado|expired/.test(value)) return "info";
+  if (/shorts|square|ffmpeg|hyperframes/.test(value)) return "accent";
+  return "neutral";
+}
+
+function StatusPill({ status }: { status: string }) {
+  return <span className={`nd-pill is-${toneForStatus(status)}`}>{status}</span>;
+}
+
+function SectionHeading({
+  index,
+  title,
+  subtitle,
+  actions,
+  icon,
+}: {
+  index: string;
+  title: string;
+  subtitle?: string;
+  actions?: React.ReactNode;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <div className="nd-section-head">
+      <div className="nd-section-head-copy">
+        <span className="nd-kicker">{index}</span>
+        <h2 className="nd-section-title">
+          {icon ? (
+            <span className="nd-title-icon" aria-hidden="true">
+              {icon}
+            </span>
+          ) : null}
+          {title}
+        </h2>
+        {subtitle ? <p className="nd-section-subtitle">{subtitle}</p> : null}
+      </div>
+      {actions ? <div className="nd-section-actions">{actions}</div> : null}
+    </div>
+  );
+}
+
+function ModalFrame({
+  titleId,
+  onClose,
+  children,
+}: {
+  titleId: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const focusableItems = () =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+
+    (focusableItems()[0] ?? dialog).focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const items = focusableItems();
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previous?.focus();
+    };
+  }, []);
+
+  return (
+    <div
+      className="nd-modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onCloseRef.current();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="nd-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export default function NatoDarkStudio() {
   // Navigation tabs: 'projects' | 'batch' | 'cutter'
   const [activeTab, setActiveTab] = useState<"projects" | "batch" | "cutter">("projects");
@@ -121,6 +252,7 @@ export default function NatoDarkStudio() {
   const [compileStatus, setCompileStatus] = useState("rascunho");
   const [isCompiling, setIsCompiling] = useState(false);
   const [compiledVideoUrl, setCompiledVideoUrl] = useState<string | null>(null);
+  const [videoUnavailable, setVideoUnavailable] = useState(false);
   const logEndRef = useRef<HTMLDivElement>(null);
 
   // Batch Mode States
@@ -202,6 +334,7 @@ export default function NatoDarkStudio() {
             const urlRes = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/download`);
             const urlData = await urlRes.json();
             setCompiledVideoUrl(urlData.url);
+            setVideoUnavailable(false);
           } else if (data.status === "rascunho") {
             // Reverted to draft means compile error
             setIsCompiling(false);
@@ -333,8 +466,14 @@ export default function NatoDarkStudio() {
       setSelectedProjectId(id);
       setSelectedProject(data);
       
-      // Load editor states
-      setEditorTimeline(data.timeline || []);
+      // Load editor states. Itens antigos podem ter apenas `key`, sem `url`.
+      const timeline = (data.timeline || []).map(
+        (item: { url?: string; key?: string }) => ({
+          ...item,
+          url: item.url || (item.key ? `${API_BASE}/api/storage/${item.key}` : ""),
+        })
+      );
+      setEditorTimeline(timeline);
       setEditorScript(data.script || "");
       setEditorSubtitleMode(data.subtitle_mode || "none");
       if (data.subtitle_style) {
@@ -355,6 +494,7 @@ export default function NatoDarkStudio() {
       setCompileStatus(data.status);
       setCompileLogs("");
       setCompiledVideoUrl(null);
+      setVideoUnavailable(false);
       setIsCompiling(data.status === "compilando");
       
       if (data.status === "pronto") {
@@ -798,6 +938,7 @@ export default function NatoDarkStudio() {
       if (res.ok) {
         showToast("success", "Arquivos do projeto limpos com sucesso.");
         setCompiledVideoUrl(null);
+        setVideoUnavailable(false);
         setCompileStatus("expirado");
         fetchProjects();
         handleSelectProject(selectedProjectId);
@@ -1048,63 +1189,71 @@ export default function NatoDarkStudio() {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-[#0a0a0a] text-gray-200">
-      
-      {/* Toast Notification */}
+    <div className="nd-shell flex flex-col">
       {notification && (
-        <div className={`fixed top-4 right-4 z-50 px-4 py-3 rounded border shadow-xl flex items-center gap-2 transition-all duration-300 max-w-sm ${
-          notification.type === "success" 
-            ? "bg-green-950/80 border-green-800 text-green-300" 
-            : "bg-red-950/80 border-red-900 text-red-300"
-        }`}>
-          {notification.type === "error" && <AlertTriangle className="w-5 h-5 flex-shrink-0" />}
-          {notification.type === "success" && <CheckCircle2 className="w-5 h-5 flex-shrink-0" />}
-          <p className="text-sm font-medium">{notification.message}</p>
+        <div
+          role="status"
+          aria-live="polite"
+          className={`nd-toast ${notification.type === "success" ? "is-success" : "is-error"}`}
+        >
+          {notification.type === "error" ? (
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          )}
+          <span>{notification.message}</span>
         </div>
       )}
 
-      {/* Header Bar */}
-      <header className="border-b border-[#222222] bg-[#111111] px-6 py-4 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#8B0000] flex items-center justify-center border border-red-950 shadow-[0_0_15px_rgba(139,0,0,0.5)]">
-            <Film className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-wider text-white font-sans">NATO<span className="text-[#8B0000]">DARK</span></h1>
-            <p className="text-xs text-gray-500 font-medium tracking-tight">Dark Video Studio</p>
-          </div>
+      <header className="nd-topbar">
+        <div className="nd-brand">
+          <span className="nd-brand-mark" aria-hidden="true">ND</span>
+          <span className="nd-brand-copy">
+            <span className="nd-wordmark">NATO<span>DARK</span></span>
+            <span className="nd-brand-meta">Studio / v1</span>
+          </span>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="nd-tabs">
+        <nav className="nd-nav" aria-label="Seções do estúdio">
           <button
-            onClick={() => { setActiveTab("projects"); setSelectedProjectId(null); setSelectedProject(null); }}
-            className={`nd-tab ${activeTab === "projects" && !selectedProjectId ? "nd-tab-active" : ""}`}
+            type="button"
+            onClick={() => {
+              setActiveTab("projects");
+              setSelectedProjectId(null);
+              setSelectedProject(null);
+            }}
+            className="nd-nav-item"
+            aria-current={activeTab === "projects" && !selectedProjectId ? "page" : undefined}
           >
             Projetos
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("batch")}
-            className={`nd-tab ${activeTab === "batch" ? "nd-tab-active" : ""}`}
+            className="nd-nav-item"
+            aria-current={activeTab === "batch" ? "page" : undefined}
           >
             Lote
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("cutter")}
-            className={`nd-tab ${activeTab === "cutter" ? "nd-tab-active" : ""}`}
+            className="nd-nav-item"
+            aria-current={activeTab === "cutter" ? "page" : undefined}
           >
             Cortador
           </button>
         </nav>
 
-        <div className="flex items-center gap-2 text-xs text-gray-500 bg-[#0a0a0a] px-3 py-1.5 rounded border border-[#222]">
-          <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-          <span>API Conectada</span>
+        <div className="nd-topbar-end">
+          <div className="nd-status" role="status">
+            <span className="nd-status-dot" aria-hidden="true" />
+            <span>API conectada</span>
+          </div>
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 p-6 flex flex-col">
+      <main id="conteudo" className="nd-main flex flex-col">
         
         {/* TAB 1: PROJECTS (DASHBOARD & EDITOR) */}
         {activeTab === "projects" && (
@@ -1114,83 +1263,89 @@ export default function NatoDarkStudio() {
             {!selectedProjectId ? (
               <div className="flex-1 flex flex-col gap-8">
                 
-                {/* Dashboard Header */}
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-2xl font-bold tracking-tight text-white">Meus Projetos</h2>
-                    <p className="text-sm text-gray-500 mt-1">Gerencie, crie e compile seus vídeos dark dramáticos.</p>
-                  </div>
-                  <div className="flex gap-3">
-                    <button
-                      onClick={() => setShowCreateModal(true)}
-                      className="nd-btn nd-btn-primary"
-                    >
-                      <Plus className="w-4 h-4" /> Novo Projeto
-                    </button>
-                    <button
-                      onClick={() => setActiveTab("batch")}
-                      className="nd-btn"
-                    >
-                      Novo Lote
-                    </button>
-                  </div>
-                </div>
+                <SectionHeading
+                  index="01 / Projetos"
+                  title="Meus Projetos"
+                  subtitle="Gerencie, crie e compile seus vídeos dark dramáticos."
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowCreateModal(true)}
+                        className="nd-btn nd-btn-primary"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" /> Novo projeto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("batch")}
+                        className="nd-btn"
+                      >
+                        Novo lote
+                      </button>
+                    </>
+                  }
+                />
 
                 {/* Projects Grid */}
                 {projects.length === 0 ? (
-                  <div className="py-20 border border-[#222] border-dashed rounded-2xl flex flex-col items-center justify-center text-center p-8 bg-[#111]/30">
-                    <div className="w-16 h-16 rounded-full bg-[#111] border border-[#222] flex items-center justify-center mb-4">
-                      <Film className="w-6 h-6 text-gray-600" />
-                    </div>
-                    <h3 className="text-base font-bold text-white mb-1">Nenhum projeto encontrado</h3>
-                    <p className="text-xs text-gray-500 max-w-sm mb-6">
-                      Comece criando um novo projeto único ou um lote automatizado usando clipes do seu banco.
+                  <div className="nd-empty">
+                    <span className="nd-empty-ghost" aria-hidden="true">ND</span>
+                    <span className="nd-empty-mark">
+                      <Film className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                    <h3 className="nd-empty-title">Nenhum projeto encontrado</h3>
+                    <p className="nd-empty-copy">
+                      Comece criando um projeto único ou um lote automatizado usando clipes do seu banco.
                     </p>
                     <button
+                      type="button"
                       onClick={() => setShowCreateModal(true)}
                       className="nd-btn nd-btn-primary"
                     >
-                      Criar Primeiro Projeto
+                      <Plus className="h-4 w-4" aria-hidden="true" /> Criar primeiro projeto
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="nd-card-grid">
                     {projects.map((proj) => (
                       <div
                         key={proj.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => handleSelectProject(proj.id)}
-                        className="nd-card nd-card-interactive p-5 cursor-pointer group flex flex-col justify-between h-44"
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            handleSelectProject(proj.id);
+                          }
+                        }}
+                        className="nd-project-card"
                       >
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-bold text-white group-hover:text-[#8B0000] transition-colors duration-200 truncate pr-4 text-sm">
-                              {proj.name}
-                            </h3>
-                            <button
-                              onClick={(e) => handleDeleteProject(proj.id, e)}
-                              className="text-gray-600 hover:text-red-500 p-1 rounded transition-colors duration-200"
-                              title="Deletar projeto"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                          <span className="inline-block mt-2 text-[10px] uppercase tracking-wider font-extrabold text-[#8B0000] bg-red-950/30 px-2 py-0.5 rounded border border-red-950/50">
-                            {proj.format === "shorts" ? "Shorts 9:16" : proj.format === "square" ? "Square 1:1" : "Padrão 16:9"}
-                          </span>
+                        <span className="nd-frame" aria-hidden="true" />
+                        <span className="nd-frame-word" aria-hidden="true">ND</span>
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="nd-project-title">{proj.name}</h3>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteProject(proj.id, e)}
+                            className="nd-icon-btn is-danger"
+                            aria-label={`Excluir projeto ${proj.name}`}
+                            title="Excluir projeto"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
                         </div>
-                        <div className="flex items-center justify-between border-t border-[#222]/50 pt-3 mt-4">
-                          <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded ${
-                            proj.status === "pronto" 
-                              ? "bg-green-950/40 text-green-400 border border-green-950" 
-                              : proj.status === "compilando" 
-                              ? "bg-yellow-950/40 text-yellow-400 border border-yellow-950 animate-pulse" 
-                              : proj.status === "expirado"
-                              ? "bg-purple-950/40 text-purple-400 border border-purple-950"
-                              : "bg-gray-950 text-gray-400 border border-gray-900"
-                          }`}>
-                            {proj.status}
-                          </span>
-                          <span className="text-[10px] text-gray-600 font-medium">
+                        <span className="nd-chip w-fit">
+                          {proj.format === "shorts"
+                            ? "Shorts 9:16"
+                            : proj.format === "square"
+                              ? "Square 1:1"
+                              : "Padrão 16:9"}
+                        </span>
+                        <div className="nd-project-foot">
+                          <StatusPill status={proj.status} />
+                          <span className="nd-meta">
                             {new Date(proj.created_at).toLocaleDateString("pt-BR")}
                           </span>
                         </div>
@@ -1199,50 +1354,49 @@ export default function NatoDarkStudio() {
                   </div>
                 )}
 
-                {/* Clips Bank Bank Section */}
-                <div className="border-t border-[#222222] pt-8 mt-4">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                    <div>
-                      <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                        <FolderHeart className="w-5 h-5 text-[#8B0000]" /> Banco de Clipes Reutilizáveis
-                      </h3>
-                      <p className="text-xs text-gray-500 mt-0.5">Faça upload de clipes dark genéricos para reutilizar em projetos de lote.</p>
-                    </div>
+                {/* Banco de clipes reutilizáveis */}
+                <div className="border-t border-[var(--line)] pt-8 mt-4">
+                  <div className="nd-panel-head">
+                    <h3 className="nd-panel-title">
+                      <FolderHeart className="nd-panel-icon h-4 w-4" aria-hidden="true" />
+                      Banco de clipes reutilizáveis
+                    </h3>
+                    <p className="nd-panel-subtitle">Envie clipes dark genéricos para reutilizar em projetos de lote.</p>
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                     {/* Add Clip Form */}
-                    <form onSubmit={handleUploadClipToBank} className="bg-[#111] border border-[#222] p-5 rounded-xl flex flex-col justify-between h-56">
-                      <h4 className="text-xs font-extrabold uppercase text-white tracking-wider mb-2">Enviar Clípe de Vídeo</h4>
+                    <form onSubmit={handleUploadClipToBank} className="nd-panel flex flex-col justify-between h-56">
+                      <h4 className="nd-label">Enviar clipe de vídeo</h4>
                       <div className="flex-1 flex flex-col gap-3 justify-center">
                         <input
                           type="text"
                           placeholder="Nome do clipe (ex: Neblina Dramática)"
                           value={newClipName}
                           onChange={(e) => setNewClipName(e.target.value)}
-                          className="bg-black border border-[#222] rounded px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#8B0000]"
+                          className="nd-input px-3 py-1.5 text-xs text-white"
                         />
-                        <div className="relative border border-[#222] border-dashed rounded px-3 py-2 text-center bg-black/50 hover:bg-black transition-colors duration-200 cursor-pointer">
+                        <label className="nd-upload" htmlFor="clip-file-input">
                           <input
                             type="file"
                             id="clip-file-input"
                             accept="video/mp4,video/quicktime,video/webm"
                             onChange={(e) => setClipFileInput(e.target.files ? e.target.files[0] : null)}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            aria-label="Selecionar vídeo para o banco de clipes"
                           />
-                          <p className="text-[10px] text-gray-500 truncate">
-                            {clipFileInput ? clipFileInput.name : "Selecionar Vídeo (MP4, MOV)"}
-                          </p>
-                        </div>
+                          <span className="nd-meta block truncate">
+                            {clipFileInput ? clipFileInput.name : "Selecionar vídeo (MP4, MOV)"}
+                          </span>
+                        </label>
                       </div>
                       <button
                         type="submit"
                         disabled={uploadingClip}
-                        className="w-full mt-3 py-2 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="w-full mt-3 py-2 nd-btn nd-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         {uploadingClip ? (
                           <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Enviando...
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Enviando…
                           </>
                         ) : (
                           <>
@@ -1255,13 +1409,13 @@ export default function NatoDarkStudio() {
                     {/* Clip list */}
                     <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4 max-h-[224px] overflow-y-auto pr-1">
                       {clipsBank.length === 0 ? (
-                        <div className="col-span-3 border border-[#222] border-dashed rounded-xl flex items-center justify-center text-center p-6 h-56 bg-black/20 text-xs text-gray-500">
-                          Nenhum clipe no banco. Envie um clipe dark genérico ao lado.
+                        <div className="col-span-3 nd-dashed flex h-56 items-center justify-center p-6 text-center">
+                          <p className="nd-hint">Nenhum clipe no banco. Envie um clipe dark genérico ao lado.</p>
                         </div>
                       ) : (
                         clipsBank.map((clip) => (
-                          <div key={clip.id} className="bg-black border border-[#222] rounded-xl p-3.5 flex flex-col justify-between h-56">
-                            <div className="relative rounded bg-gray-950 overflow-hidden flex items-center justify-center h-28 border border-[#222]">
+                          <div key={clip.id} className="nd-inset p-3.5 flex flex-col justify-between h-56">
+                            <div className="nd-media-frame h-28">
                               <video
                                 src={clip.file_url.startsWith("/") ? `${API_BASE}${clip.file_url}` : clip.file_url}
                                 className="w-full h-full object-cover"
@@ -1271,13 +1425,13 @@ export default function NatoDarkStudio() {
                                 onMouseEnter={(e) => e.currentTarget.play()}
                                 onMouseLeave={(e) => { e.currentTarget.pause(); e.currentTarget.currentTime = 0; }}
                               />
-                              <div className="absolute top-1.5 right-1.5 bg-black/75 px-1.5 py-0.5 rounded text-[9px] font-bold text-gray-300">
+                              <span className="nd-thumb-tag">
                                 {clip.duration.toFixed(1)}s
-                              </div>
+                              </span>
                             </div>
                             <div className="mt-2.5">
-                              <h5 className="text-xs font-bold text-white truncate">{clip.name}</h5>
-                              <p className="text-[10px] text-gray-600 truncate mt-0.5">{clip.id}</p>
+                              <h5 className="truncate text-[13px] font-semibold text-[var(--text)]">{clip.name}</h5>
+                              <p className="nd-meta truncate">{clip.id}</p>
                             </div>
                           </div>
                         ))
@@ -1292,110 +1446,92 @@ export default function NatoDarkStudio() {
               // --- PROJECT EDITOR VIEW ---
               <div className="flex-1 flex flex-col gap-6">
                 
-                {/* Editor Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#222] pb-5">
-                  <div className="flex items-center gap-4">
+                <div className="nd-section-head">
+                  <div className="nd-section-head-copy">
                     <button
-                      onClick={() => { setSelectedProjectId(null); setSelectedProject(null); fetchProjects(); }}
-                      className="px-3 py-1.5 bg-[#111] hover:bg-[#222] text-xs font-semibold rounded border border-[#222] cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setSelectedProjectId(null);
+                        setSelectedProject(null);
+                        fetchProjects();
+                      }}
+                      className="nd-btn nd-btn-quiet"
                     >
-                      ← Voltar
+                      ← Voltar aos projetos
                     </button>
-                    <div>
-                      <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                        {selectedProject?.name}
-                      </h2>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-[10px] uppercase font-bold text-[#8B0000] bg-red-950/20 px-2 py-0.5 rounded border border-red-950/50">
-                          Format: {selectedProject?.format}
-                        </span>
-                        <span className={`text-[10px] uppercase font-extrabold px-2 py-0.5 rounded ${
-                          compileStatus === "pronto" ? "bg-green-950/40 text-green-400 border border-green-950" : 
-                          compileStatus === "compilando" ? "bg-yellow-950/40 text-yellow-400 border border-yellow-950 animate-pulse" :
-                          compileStatus === "expirado" ? "bg-purple-950 text-purple-400" : "bg-gray-900 text-gray-400"
-                        }`}>
-                          {compileStatus}
-                        </span>
-                      </div>
+                    <span className="nd-kicker" style={{ marginTop: 14 }}>
+                      02 / Editor
+                    </span>
+                    <h2 className="nd-section-title">{selectedProject?.name}</h2>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="nd-chip">Formato: {selectedProject?.format}</span>
+                      <StatusPill status={compileStatus} />
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={saveProjectChanges}
-                      className="px-4 py-2 bg-[#111] hover:bg-[#222] border border-[#222] text-gray-300 text-xs font-bold rounded-lg cursor-pointer"
-                    >
-                      Salvar Alterações
+                  <div className="nd-section-actions">
+                    <button type="button" onClick={saveProjectChanges} className="nd-btn">
+                      Salvar alterações
                     </button>
-                    
+
                     {compileStatus === "pronto" && compiledVideoUrl && (
                       <a
                         href={compiledVideoUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-4 py-2 bg-green-700 hover:bg-green-800 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-lg border border-green-800"
+                        className="nd-btn"
                       >
-                        <Download className="w-4 h-4" /> Baixar MP4
+                        <Download className="h-4 w-4" aria-hidden="true" /> Baixar MP4
                       </a>
                     )}
-                    
+
                     {compileStatus === "pronto" && (
                       <button
+                        type="button"
                         onClick={handleCleanupProject}
-                        className="px-4 py-2 bg-purple-950 hover:bg-purple-900 text-purple-300 border border-purple-900 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                        className="nd-btn nd-btn-danger"
                       >
-                        Deletar do Storage
+                        <Trash2 className="h-4 w-4" aria-hidden="true" /> Limpar storage
                       </button>
                     )}
 
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="flex items-center gap-1 rounded-lg border border-[#2a2a2a] bg-[#0c0c0c] p-1"
-                        role="group"
-                        aria-label="Engine de renderização"
-                      >
-                        <Cpu className="w-3.5 h-3.5 text-[#666] ml-1 shrink-0" aria-hidden="true" />
-                        {(["ffmpeg", "hyperframes"] as const).map((engine) => {
-                          const ativo = renderEngine === engine;
-                          return (
-                            <button
-                              key={engine}
-                              type="button"
-                              onClick={() => selectRenderEngine(engine)}
-                              disabled={isCompiling}
-                              aria-pressed={ativo}
-                              title={
-                                engine === "hyperframes"
-                                  ? "Requer Chrome e ffmpeg/ffprobe locais"
-                                  : "Engine padrão, sem dependência de Chrome"
-                              }
-                              className={`px-2.5 py-1.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                                ativo
-                                  ? "bg-[#8B0000] text-white shadow-[0_2px_8px_rgba(139,0,0,0.35)]"
-                                  : "text-gray-500 hover:text-gray-200 hover:bg-[#1a1a1a]"
-                              }`}
-                            >
-                              {engine === "ffmpeg" ? "FFmpeg" : "HyperFrames"}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <button
-                        onClick={startCompile}
-                        disabled={isCompiling || editorTimeline.length === 0}
-                        className="px-5 py-2.5 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded-lg flex items-center gap-2 disabled:opacity-50 border border-red-900 shadow-[0_4px_12px_rgba(139,0,0,0.3)] cursor-pointer"
-                      >
-                        {isCompiling ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" /> Compilando...
-                          </>
-                        ) : (
-                          <>
-                            <Play className="w-4 h-4" /> Compilar Vídeo
-                          </>
-                        )}
-                      </button>
+                    <div className="nd-segmented" role="group" aria-label="Engine de renderização">
+                      <Cpu className="ml-2 h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                      {(["ffmpeg", "hyperframes"] as const).map((engine) => (
+                        <button
+                          key={engine}
+                          type="button"
+                          onClick={() => selectRenderEngine(engine)}
+                          disabled={isCompiling}
+                          aria-pressed={renderEngine === engine}
+                          title={
+                            engine === "hyperframes"
+                              ? "Requer Chrome e ffmpeg/ffprobe locais"
+                              : "Engine padrão, sem dependência de Chrome"
+                          }
+                          className="nd-segment"
+                        >
+                          {engine === "ffmpeg" ? "FFmpeg" : "HyperFrames"}
+                        </button>
+                      ))}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={startCompile}
+                      disabled={isCompiling || editorTimeline.length === 0}
+                      className="nd-btn nd-btn-primary"
+                    >
+                      {isCompiling ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Compilando…
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-4 w-4" aria-hidden="true" /> Compilar vídeo
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
 
@@ -1403,49 +1539,49 @@ export default function NatoDarkStudio() {
                 <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6">
                   
                   {/* COL 1: TIMELINE (LEFT) */}
-                  <div className="lg:col-span-1 bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-4">
-                    <div>
-                      <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-                        <Film className="w-4 h-4 text-[#8B0000]" /> Timeline de Clipes ({editorTimeline.length})
+                  <div className="lg:col-span-1 nd-panel flex flex-col gap-4">
+                    <div className="nd-panel-head">
+                      <h3 className="nd-panel-title">
+                        <Film className="nd-panel-icon h-4 w-4" aria-hidden="true" />
+                        Timeline de clipes ({editorTimeline.length})
                       </h3>
-                      <p className="text-[11px] text-gray-500">Adicione mídias e configure sua ordem e tempos.</p>
+                      <p className="nd-panel-subtitle">Adicione mídias e configure ordem e tempos.</p>
                     </div>
 
-                    {/* Media Upload Buttons */}
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="relative border border-[#222] border-dashed hover:border-[#8B0000] bg-black/30 hover:bg-black/50 transition-all duration-200 rounded-lg p-3 text-center cursor-pointer flex flex-col items-center justify-center">
+                      <label className="nd-upload flex flex-col items-center justify-center">
                         <input
                           type="file"
                           accept="video/mp4,video/quicktime,video/webm"
                           onChange={(e) => handleUploadMedia(e, "video")}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          aria-label="Subir vídeo para a timeline"
                         />
-                        <Film className="w-4 h-4 text-[#8B0000] mb-1.5" />
-                        <span className="text-[10px] font-bold text-gray-300">+ Subir Vídeo</span>
-                      </div>
-                      <div className="relative border border-[#222] border-dashed hover:border-[#8B0000] bg-black/30 hover:bg-black/50 transition-all duration-200 rounded-lg p-3 text-center cursor-pointer flex flex-col items-center justify-center">
+                        <Film className="mb-1.5 h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                        <span className="nd-meta">+ Subir vídeo</span>
+                      </label>
+                      <label className="nd-upload flex flex-col items-center justify-center">
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp"
                           onChange={(e) => handleUploadMedia(e, "image")}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          aria-label="Subir imagem para a timeline"
                         />
-                        <ImageIcon className="w-4 h-4 text-[#8B0000] mb-1.5" />
-                        <span className="text-[10px] font-bold text-gray-300">+ Subir Imagem</span>
-                      </div>
+                        <ImageIcon className="mb-1.5 h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+                        <span className="nd-meta">+ Subir imagem</span>
+                      </label>
                     </div>
 
                     {/* Timeline List */}
                     <div className="flex-1 max-h-[400px] overflow-y-auto flex flex-col gap-3 pr-1">
                       {editorTimeline.length === 0 ? (
-                        <div className="flex-1 border border-[#222] border-dashed rounded-lg flex items-center justify-center p-6 text-center text-xs text-gray-500 h-40">
-                          Sua timeline está vazia. Adicione arquivos de vídeo ou imagens acima.
+                        <div className="nd-inset flex h-40 flex-1 items-center justify-center p-6 text-center">
+                          <p className="nd-hint">Sua timeline está vazia. Adicione vídeos ou imagens acima.</p>
                         </div>
                       ) : (
                         editorTimeline.map((item, idx) => (
-                          <div key={item.id} className="bg-black border border-[#222] hover:border-[#333] rounded-lg p-3 flex items-start justify-between gap-3 group relative">
+                          <div key={item.id} className="nd-timeline-item">
                             
-                            <div className="w-20 h-20 rounded bg-gray-900 border border-[#222] overflow-hidden flex-shrink-0 flex items-center justify-center relative">
+                            <div className="nd-thumb">
                               {item.type === "video" ? (
                                 <video
                                   src={item.url.startsWith("/") ? `${API_BASE}${item.url}` : item.url}
@@ -1456,33 +1592,36 @@ export default function NatoDarkStudio() {
                               ) : (
                                 <img
                                   src={item.url.startsWith("/") ? `${API_BASE}${item.url}` : item.url}
-                                  className="w-full h-full object-cover"
+                                  alt=""
+                                  loading="lazy"
+                                  className="h-full w-full object-cover"
                                 />
                               )}
-                              <span className="absolute bottom-1 right-1 bg-black/75 px-1 rounded text-[8px] font-bold">
+                              <span className="nd-thumb-tag">
                                 {item.type === "video" ? "VÍDEO" : "IMAGEM"}
                               </span>
                             </div>
 
                             <div className="flex-1 flex flex-col gap-2 min-w-0">
-                              <p className="text-[10px] text-gray-500 font-mono truncate">{item.key.split("/").pop()}</p>
+                              <p className="nd-meta truncate">{item.key.split("/").pop()}</p>
                               
                               <div className="grid grid-cols-2 gap-1.5">
                                 <div>
-                                  <label className="text-[8px] font-extrabold uppercase text-gray-500 block">Duração (s)</label>
+                                  <label className="nd-label" htmlFor={`duracao-${idx}`}>Duração (s)</label>
                                   <input
+                                    id={`duracao-${idx}`}
                                     type="number"
                                     step="0.5"
                                     min="0.5"
                                     value={item.duration}
                                     disabled={item.type === "video"} // Videos have fixed duration by file, images can change
                                     onChange={(e) => updateTimelineItem(idx, "duration", parseFloat(e.target.value))}
-                                    className="bg-[#111] border border-[#222] rounded px-1.5 py-0.5 text-xs text-white w-full disabled:opacity-50"
+                                    className="nd-input px-1.5 py-0.5 text-xs text-white w-full disabled:opacity-50"
                                   />
                                 </div>
                                 {item.type === "video" && (
                                   <div>
-                                    <label className="text-[8px] font-extrabold uppercase text-gray-500 block">Cortar Trim (s)</label>
+                                    <label className="nd-label">Cortar Trim (s)</label>
                                     <div className="flex gap-1">
                                       <input
                                         type="number"
@@ -1490,8 +1629,9 @@ export default function NatoDarkStudio() {
                                         placeholder="Iníc"
                                         value={item.trim_start}
                                         onChange={(e) => updateTimelineItem(idx, "trim_start", parseFloat(e.target.value))}
-                                        className="bg-[#111] border border-[#222] rounded px-1 py-0.5 text-[10px] text-white w-1/2"
-                                        title="Trim Start"
+                                        className="nd-input nd-compact px-1 py-0.5"
+                                        aria-label="Trim inicial"
+                                        title="Trim inicial"
                                       />
                                       <input
                                         type="number"
@@ -1499,8 +1639,9 @@ export default function NatoDarkStudio() {
                                         placeholder="Fim"
                                         value={item.trim_end}
                                         onChange={(e) => updateTimelineItem(idx, "trim_end", parseFloat(e.target.value))}
-                                        className="bg-[#111] border border-[#222] rounded px-1 py-0.5 text-[10px] text-white w-1/2"
-                                        title="Trim End"
+                                        className="nd-input nd-compact px-1 py-0.5"
+                                        aria-label="Trim final"
+                                        title="Trim final"
                                       />
                                     </div>
                                   </div>
@@ -1510,24 +1651,30 @@ export default function NatoDarkStudio() {
 
                             <div className="flex flex-col gap-1.5 self-center">
                               <button
+                                type="button"
                                 onClick={() => moveTimelineItem(idx, "up")}
                                 disabled={idx === 0}
-                                className="p-1 hover:bg-[#222] rounded text-gray-400 hover:text-white disabled:opacity-30"
+                                className="nd-icon-btn"
+                                aria-label={`Mover ${item.key.split("/").pop()} para cima`}
                               >
-                                <ArrowUp className="w-3.5 h-3.5" />
+                                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => moveTimelineItem(idx, "down")}
                                 disabled={idx === editorTimeline.length - 1}
-                                className="p-1 hover:bg-[#222] rounded text-gray-400 hover:text-white disabled:opacity-30"
+                                className="nd-icon-btn"
+                                aria-label={`Mover ${item.key.split("/").pop()} para baixo`}
                               >
-                                <ArrowDown className="w-3.5 h-3.5" />
+                                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => removeTimelineItem(idx)}
-                                className="p-1 hover:bg-red-950 rounded text-gray-500 hover:text-red-400"
+                                className="nd-icon-btn is-danger"
+                                aria-label={`Remover ${item.key.split("/").pop()} da timeline`}
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
                             </div>
 
@@ -1541,39 +1688,39 @@ export default function NatoDarkStudio() {
                   <div className="lg:col-span-1 flex flex-col gap-6">
                     
                     {/* Audio configuration Panel */}
-                    <div className="bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-4">
-                      <div>
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-                          <AudioLines className="w-4 h-4 text-[#8B0000]" /> Áudio de Voz (Voiceover)
+                    <div className="nd-panel flex flex-col gap-4">
+                      <div className="nd-panel-head">
+                        <h3 className="nd-panel-title">
+                          <AudioLines className="nd-panel-icon h-4 w-4" aria-hidden="true" />
+                          Áudio de voz
                         </h3>
-                        <p className="text-[11px] text-gray-500">Suba o áudio gravado e configure volume e fades.</p>
+                        <p className="nd-panel-subtitle">Suba a narração e configure volume e fades.</p>
                       </div>
 
-                      {/* File upload audio */}
-                      <div className="relative border border-[#222] border-dashed rounded-lg p-4 text-center bg-black/30 hover:bg-black/50 transition-colors duration-200 cursor-pointer">
+                      <label className="nd-upload">
                         <input
                           type="file"
                           accept="audio/mp3,audio/wav,audio/x-m4a,audio/mpeg"
                           onChange={handleUploadAudio}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          aria-label="Selecionar áudio de narração"
                         />
-                        <AudioLines className="w-6 h-6 text-[#8B0000] mx-auto mb-1.5" />
-                        <span className="text-xs font-bold text-gray-300 block">
-                          {audioKey ? audioKey.split("/").pop() : "Selecionar Áudio (MP3, WAV)"}
+                        <AudioLines className="mx-auto mb-1.5 h-6 w-6 text-[var(--accent)]" aria-hidden="true" />
+                        <span className="block text-[13px] font-semibold text-[var(--text)]">
+                          {audioKey ? audioKey.split("/").pop() : "Selecionar áudio (MP3, WAV)"}
                         </span>
-                      </div>
+                      </label>
 
                       {audioUrl && (
-                        <div className="bg-black/60 p-3 rounded-lg border border-[#222]">
+                        <div className="nd-inset">
                           <audio src={audioUrl} controls className="w-full h-8" />
                         </div>
                       )}
 
                       {/* Volume & Fade controls */}
-                      <div className="flex flex-col gap-3.5 border-t border-[#222]/50 pt-4">
+                      <div className="flex flex-col gap-3.5 border-t border-[var(--line)] pt-4">
                         <div>
-                          <div className="flex justify-between text-xs text-gray-400 mb-1.5">
-                            <span>Volume ({Math.round(audioVolume * 100)}%)</span>
+                          <div className="mb-1.5 flex justify-between">
+                            <span className="nd-label">Volume ({Math.round(audioVolume * 100)}%)</span>
                           </div>
                           <input
                             type="range"
@@ -1582,13 +1729,14 @@ export default function NatoDarkStudio() {
                             step="0.1"
                             value={audioVolume}
                             onChange={(e) => setAudioVolume(parseFloat(e.target.value))}
-                            className="w-full accent-[#8B0000] bg-black h-1 rounded-lg appearance-none"
+                             aria-label="Volume da narração"
+                            className="nd-range"
                           />
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <span className="text-[10px] text-gray-400 block mb-1">Fade In ({audioFadeIn}s)</span>
+                            <span className="nd-label mb-1 block">Fade In ({audioFadeIn}s)</span>
                             <input
                               type="range"
                               min="0"
@@ -1596,11 +1744,12 @@ export default function NatoDarkStudio() {
                               step="0.5"
                               value={audioFadeIn}
                               onChange={(e) => setAudioFadeIn(parseFloat(e.target.value))}
-                              className="w-full accent-[#8B0000] bg-black h-1 rounded-lg appearance-none"
+                               aria-label="Fade in da narração"
+                              className="nd-range"
                             />
                           </div>
                           <div>
-                            <span className="text-[10px] text-gray-400 block mb-1">Fade Out ({audioFadeOut}s)</span>
+                            <span className="nd-label mb-1 block">Fade Out ({audioFadeOut}s)</span>
                             <input
                               type="range"
                               min="0"
@@ -1608,14 +1757,16 @@ export default function NatoDarkStudio() {
                               step="0.5"
                               value={audioFadeOut}
                               onChange={(e) => setAudioFadeOut(parseFloat(e.target.value))}
-                              className="w-full accent-[#8B0000] bg-black h-1 rounded-lg appearance-none"
+                               aria-label="Fade out da narração"
+                              className="nd-range"
                             />
                           </div>
                         </div>
                         
                         <button
+                          type="button"
                           onClick={saveAudioParameters}
-                          className="mt-1 py-1.5 bg-[#222] hover:bg-[#333] border border-[#333] text-gray-300 text-xs font-bold rounded cursor-pointer"
+                          className="nd-btn"
                         >
                           Aplicar Parâmetros
                         </button>
@@ -1623,22 +1774,24 @@ export default function NatoDarkStudio() {
                     </div>
 
                     {/* Subtitles configuration Panel */}
-                    <div className="bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-4">
-                      <div>
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-                          <Type className="w-4 h-4 text-[#8B0000]" /> Legendas & Roteiro
+                    <div className="nd-panel flex flex-col gap-4">
+                      <div className="nd-panel-head">
+                        <h3 className="nd-panel-title">
+                          <Type className="nd-panel-icon h-4 w-4" aria-hidden="true" />
+                          Legendas e roteiro
                         </h3>
-                        <p className="text-[11px] text-gray-500">Escreva o roteiro e configure a exibição de legendas.</p>
+                        <p className="nd-panel-subtitle">Escreva o roteiro e configure a exibição das legendas.</p>
                       </div>
 
                       {/* Gerador de roteiro de alta retenção */}
-                      <div className="bg-black/40 border border-[#8B0000]/40 rounded-lg p-3 flex flex-col gap-2.5">
+                      <div className="nd-inset flex flex-col gap-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5 text-[#8B0000]" /> Gerador de Roteiro
+                          <span className="nd-panel-title text-[13px]">
+                            <Sparkles className="nd-panel-icon h-3.5 w-3.5" aria-hidden="true" />
+                            Gerador de roteiro
                           </span>
                           {scriptResult ? (
-                            <span className="text-[9px] text-gray-500">
+                            <span className="nd-meta">
                               {scriptResult.modo} · {scriptResult.modelo} · {scriptResult.blocos?.length || 0} blocos
                             </span>
                           ) : (
@@ -1653,16 +1806,17 @@ export default function NatoDarkStudio() {
                           value={scriptTema}
                           onChange={(e) => setScriptTema(e.target.value)}
                           placeholder="Ex: o segredo que a história escondeu sobre as pirâmides"
-                          className="bg-black border border-[#222] rounded px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-[#8B0000] w-full placeholder-gray-600"
+                          className="nd-input" aria-label="Tema do roteiro"
                         />
 
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[9px] text-gray-500 block mb-0.5">Provedor</label>
+                            <label className="nd-label" htmlFor="script-provedor">Provedor</label>
                             <select
+                              id="script-provedor"
                               value={scriptProvider}
                               onChange={(e) => setScriptProvider(e.target.value)}
-                              className="bg-black border border-[#222] text-white px-2 py-1 rounded text-[11px] w-full focus:outline-none focus:border-[#8B0000]"
+                              className="nd-select text-[11px] w-full"
                             >
                               <option value="auto">Auto · primeiro disponível</option>
                               {provedoresInfo.map((p: any) => (
@@ -1673,37 +1827,40 @@ export default function NatoDarkStudio() {
                             </select>
                           </div>
                           <div>
-                            <label className="text-[9px] text-gray-500 block mb-0.5">Modelo (opcional)</label>
+                            <label className="nd-label" htmlFor="script-modelo">Modelo (opcional)</label>
                             <input
+                              id="script-modelo"
                               type="text"
                               value={scriptModel}
                               onChange={(e) => setScriptModel(e.target.value)}
                               placeholder="padrão do provedor"
-                              className="bg-black border border-[#222] rounded px-2 py-1 text-[11px] text-white w-full placeholder-gray-600 focus:outline-none focus:border-[#8B0000]"
+                              className="nd-input"
                             />
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[9px] text-gray-500 block mb-0.5">Duração alvo (s)</label>
+                            <label className="nd-label" htmlFor="script-duracao">Duração alvo (s)</label>
                             <input
+                              id="script-duracao"
                               type="number"
                               min={5}
                               max={600}
                               value={scriptDuracao}
                               onChange={(e) => setScriptDuracao(parseInt(e.target.value) || 60)}
-                              className="bg-black border border-[#222] rounded px-2 py-1 text-[11px] text-white w-full"
+                              className="nd-input"
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] text-gray-500 block mb-0.5">Público (opcional)</label>
+                            <label className="nd-label" htmlFor="script-publico">Público (opcional)</label>
                             <input
+                              id="script-publico"
                               type="text"
                               value={scriptPublico}
                               onChange={(e) => setScriptPublico(e.target.value)}
                               placeholder="curiosos, fãs de mistério..."
-                              className="bg-black border border-[#222] rounded px-2 py-1 text-[11px] text-white w-full placeholder-gray-600"
+                              className="nd-input"
                             />
                           </div>
                         </div>
@@ -1714,30 +1871,28 @@ export default function NatoDarkStudio() {
                           className="nd-btn nd-btn-primary w-full"
                         >
                           {scriptGerando ? (
-                            <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Gerando...</>
+                            <><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Gerando…</>
                           ) : (
                             <><Sparkles className="w-3.5 h-3.5" /> Gerar Roteiro</>
                           )}
                         </button>
 
-                        <div className="border-t border-[#222] pt-2.5 flex flex-col gap-1.5">
-                          <label className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">
-                            Clipes do YouTube (opcional)
-                          </label>
+                        <div className="flex flex-col gap-2 border-t border-[var(--line)] pt-3">
+                          <label className="nd-label" htmlFor="youtube-urls">Clipes do YouTube (opcional)</label>
                           <textarea
                             value={youtubeUrls}
                             onChange={(e) => setYoutubeUrls(e.target.value)}
                             placeholder={"Uma URL por bloco, na ordem do roteiro:\nhttps://youtube.com/watch?v=...\nhttps://youtu.be/...\n\nDeixe vazio para buscar automaticamente."}
                             rows={3}
-                            className="bg-black border border-[#222] rounded p-2 text-[10px] text-white focus:outline-none focus:border-[#8B0000] w-full resize-none placeholder-gray-600"
+                            className="nd-input nd-textarea" id="youtube-urls"
                           />
                           <input
                             value={youtubeLicenca}
                             onChange={(e) => setYoutubeLicenca(e.target.value)}
                             placeholder="Licença/autorização (opcional, vai para credits.json)"
-                            className="bg-black border border-[#222] rounded p-2 text-[10px] text-white focus:outline-none focus:border-[#8B0000] w-full placeholder-gray-600"
+                            className="nd-input" aria-label="Licença dos clipes do YouTube"
                           />
-                          <p className="text-[9px] text-gray-600 leading-snug">
+                          <p className="nd-hint">
                             YouTube vem primeiro. Use apenas clipes próprios ou autorizados;
                             canal e URL entram em credits.json. Se falhar, cai para as outras fontes.
                           </p>
@@ -1749,48 +1904,48 @@ export default function NatoDarkStudio() {
                           className="nd-btn w-full"
                         >
                           {autoMediaLoading ? (
-                            <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Buscando mídia...</>
+                            <><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Buscando mídia…</>
                           ) : (
                             <><Film className="w-3.5 h-3.5" /> Buscar e aplicar mídia</>
                           )}
                         </button>
 
                         {autoMediaResult && (
-                          <div className="text-[9px] text-gray-500 border-t border-[#222] pt-2 flex flex-col gap-0.5">
-                            <span className="text-green-500 font-bold">
+                          <div className="flex flex-col gap-1 border-t border-[var(--line)] pt-2">
+                            <span className="text-[12px] font-semibold text-[var(--success)]">
                               {autoMediaResult.blocos} cenas na timeline
                             </span>
-                            <span>
+                            <span className="nd-meta">
                               {autoMediaResult.videos} vídeos · {autoMediaResult.imagens} imagens · {autoMediaResult.fontes_usadas.join(", ")}
                             </span>
-                            <span className="text-gray-600">Créditos salvos em media/credits.json</span>
+                            <span className="nd-hint">Créditos salvos em media/credits.json</span>
                           </div>
                         )}
 
                         {scriptResult && (
-                          <details className="border-t border-[#222] pt-2">
-                            <summary className="text-[10px] text-gray-400 cursor-pointer">
+                          <details className="border-t border-[var(--line)] pt-2">
+                            <summary className="nd-hint cursor-pointer">
                               Ver estrutura e JSON · {scriptResult.titulo}
                             </summary>
                             <div className="mt-2 flex flex-col gap-1.5 max-h-48 overflow-y-auto">
                               {(scriptResult.blocos || []).map((bloco: any, i: number) => (
-                                <div key={i} className="text-[10px] bg-black/60 rounded px-2 py-1.5">
-                                  <span className="text-[#ff6b6b] uppercase font-bold">{bloco.tipo}</span>
-                                  <span className="text-gray-600"> · {bloco.duracao_segundos}s</span>
-                                  <p className="text-gray-300 mt-0.5">{bloco.fala}</p>
+                                <div key={i} className="nd-bloco">
+                                  <span className="font-semibold uppercase text-[var(--accent-strong)]">{bloco.tipo}</span>
+                                  <span className="nd-meta"> · {bloco.duracao_segundos}s</span>
+                                  <p className="mt-1 text-[var(--text-soft)]">{bloco.fala}</p>
                                   {bloco.sugestao_visual && (
-                                    <p className="text-gray-600 italic mt-0.5">Visual: {bloco.sugestao_visual}</p>
+                                    <p className="nd-hint mt-1 italic">Visual: {bloco.sugestao_visual}</p>
                                   )}
                                 </div>
                               ))}
                             </div>
-                            <pre className="mt-2 text-[9px] text-gray-500 bg-black/60 rounded p-2 overflow-x-auto">
+                            <pre className="nd-inset mt-2 overflow-x-auto text-[10px]">
                               {JSON.stringify(scriptResult.roteiro_json, null, 2)}
                             </pre>
                           </details>
                         )}
 
-                        <p className="text-[9px] text-gray-600">
+                        <p className="nd-hint">
                           Gemini Flash (grátis). O texto substitui o campo abaixo e ajusta os segundos por bloco.
                         </p>
                       </div>
@@ -1800,16 +1955,18 @@ export default function NatoDarkStudio() {
                         onChange={(e) => setEditorScript(e.target.value)}
                         placeholder="Escreva o roteiro aqui... Cada linha representará um bloco de texto exibido nas legendas queimadas."
                         rows={4}
-                        className="bg-black border border-[#222] rounded-lg p-3 text-xs text-white focus:outline-none focus:border-[#8B0000] w-full resize-none placeholder-gray-600"
+                        className="nd-input nd-textarea"
+                        aria-label="Roteiro do vídeo"
                       />
 
-                      <div className="flex flex-col gap-3.5 border-t border-[#222]/50 pt-4">
+                      <div className="flex flex-col gap-3.5 border-t border-[var(--line)] pt-4">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-gray-400 font-semibold">Modo de Legendas</span>
+                          <label className="nd-label" htmlFor="modo-legendas">Modo de legendas</label>
                           <select
+                            id="modo-legendas"
                             value={editorSubtitleMode}
                             onChange={(e) => setEditorSubtitleMode(e.target.value)}
-                            className="bg-black border border-[#222] text-white px-2 py-1 rounded text-xs focus:outline-none focus:border-[#8B0000]"
+                            className="nd-select"
                           >
                             <option value="none">Nenhuma</option>
                             <option value="reference">Apenas Referência</option>
@@ -1818,25 +1975,27 @@ export default function NatoDarkStudio() {
                         </div>
 
                         {editorSubtitleMode === "burn" && (
-                          <div className="bg-black/40 border border-[#222] rounded p-3 flex flex-col gap-3 text-xs">
+                          <div className="nd-inset flex flex-col gap-3">
                             <div className="grid grid-cols-2 gap-3">
                               <div>
-                                <label className="text-[10px] text-gray-500 block mb-0.5">Segundos por Bloco</label>
+                                <label className="nd-label" htmlFor="segundos-por-bloco">Segundos por bloco</label>
                                 <input
+                                  id="segundos-por-bloco"
                                   type="number"
                                   step="0.5"
                                   min="1"
                                   value={editorSubtitleStyle.sec_per_block || 3.0}
                                   onChange={(e) => setEditorSubtitleStyle({ ...editorSubtitleStyle, sec_per_block: parseFloat(e.target.value) })}
-                                  className="bg-black border border-[#222] rounded px-2 py-1 text-white w-full"
+                                  className="nd-input"
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] text-gray-500 block mb-0.5">Alinhamento ASS</label>
+                                <label className="nd-label" htmlFor="alinhamento-ass">Alinhamento ASS</label>
                                 <select
+                                  id="alinhamento-ass"
                                   value={editorSubtitleStyle.Alignment || 2}
                                   onChange={(e) => setEditorSubtitleStyle({ ...editorSubtitleStyle, Alignment: parseInt(e.target.value) })}
-                                  className="bg-black border border-[#222] rounded px-2 py-1 text-white w-full"
+                                  className="nd-select"
                                 >
                                   <option value={2}>Inferior Centro (2)</option>
                                   <option value={10}>Centro (10)</option>
@@ -1847,21 +2006,23 @@ export default function NatoDarkStudio() {
                             
                             <div className="grid grid-cols-2 gap-3">
                               <div>
-                                <label className="text-[10px] text-gray-500 block mb-0.5">Tamanho Fonte</label>
+                                <label className="nd-label" htmlFor="tamanho-fonte">Tamanho da fonte</label>
                                 <input
+                                  id="tamanho-fonte"
                                   type="number"
                                   value={editorSubtitleStyle.FontSize || 48}
                                   onChange={(e) => setEditorSubtitleStyle({ ...editorSubtitleStyle, FontSize: parseInt(e.target.value) })}
-                                  className="bg-black border border-[#222] rounded px-2 py-1 text-white w-full"
+                                  className="nd-input"
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] text-gray-500 block mb-0.5">Cor HEX Legenda</label>
+                                <label className="nd-label" htmlFor="cor-legenda">Cor da legenda</label>
                                 <input
+                                  id="cor-legenda"
                                   type="color"
                                   value={editorSubtitleStyle.PrimaryColour || "#FFFFFF"}
                                   onChange={(e) => setEditorSubtitleStyle({ ...editorSubtitleStyle, PrimaryColour: e.target.value })}
-                                  className="bg-black border border-[#222] rounded h-7 w-full cursor-pointer"
+                                  className="nd-input h-9 w-full cursor-pointer p-1"
                                 />
                               </div>
                             </div>
@@ -1871,14 +2032,15 @@ export default function NatoDarkStudio() {
                     </div>
 
                     {/* Sincronização com a voz do usuário */}
-                    <div className="bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-4">
-                      <div>
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-                          <Mic className="w-4 h-4 text-[#8B0000]" /> Sincronizar com minha voz
+                    <div className="nd-panel flex flex-col gap-4">
+                      <div className="nd-panel-head">
+                        <h3 className="nd-panel-title">
+                          <Mic className="nd-panel-icon h-4 w-4" aria-hidden="true" />
+                          Sincronizar com minha voz
                         </h3>
-                        <p className="text-[11px] text-gray-500">
-                          O Whisper escuta a narração que você enviou e encaixa cada legenda no tempo real da fala.
-                          Roda local, sem custo e sem enviar áudio para terceiros.
+                        <p className="nd-panel-subtitle">
+                          O Whisper escuta a narração enviada e encaixa cada legenda no tempo real da fala.
+                          Roda local, sem custo e sem enviar áudio a terceiros.
                         </p>
                       </div>
 
@@ -1888,14 +2050,14 @@ export default function NatoDarkStudio() {
                         className="nd-btn nd-btn-primary w-full"
                       >
                         {transcribeLoading ? (
-                          <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Ouvindo sua voz...</>
+                          <><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Ouvindo sua voz…</>
                         ) : (
                           <><Mic className="w-3.5 h-3.5" /> Sincronizar legenda com minha voz</>
                         )}
                       </button>
 
                       {transcribeResult && (
-                        <div className="bg-black/40 border border-[#8B0000]/30 rounded-lg p-3 flex flex-col gap-1.5 text-[10px] text-gray-400">
+                        <div className="nd-inset flex flex-col gap-2">
                           <div className="flex flex-wrap gap-1.5">
                             <span className="nd-chip">{transcribeResult.modelo} · {transcribeResult.idioma}</span>
                             <span className="nd-chip">{transcribeResult.duracao_segundos}s</span>
@@ -1907,22 +2069,23 @@ export default function NatoDarkStudio() {
                             href={`${API_BASE}${transcribeResult.srt_url}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-[#e5a1a1] hover:underline w-fit"
+                            className="nd-inline-link w-fit"
                           >
                             Baixar SRT sincronizado
                           </a>
-                          <p className="nd-muted">{transcribeResult.dica}</p>
+                          <p className="nd-hint">{transcribeResult.dica}</p>
                         </div>
                       )}
                     </div>
 
                     {/* Pesquisa de hype via navegador */}
-                    <div className="bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-4">
-                      <div>
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-                          <TrendingUp className="w-4 h-4 text-[#8B0000]" /> Pesquisa Hype
+                    <div className="nd-panel flex flex-col gap-4">
+                      <div className="nd-panel-head">
+                        <h3 className="nd-panel-title">
+                          <TrendingUp className="nd-panel-icon h-4 w-4" aria-hidden="true" />
+                          Pesquisa de hype
                         </h3>
-                        <p className="text-[11px] text-gray-500">
+                        <p className="nd-panel-subtitle">
                           Lê o que está bombando no YouTube pelo HTML do navegador — sem chave de API e sem cota.
                         </p>
                       </div>
@@ -1930,13 +2093,14 @@ export default function NatoDarkStudio() {
                       <div className="flex flex-col gap-2">
                         <input
                           className="nd-input"
-                          placeholder="Tema (ex.: mistérios que a ciência não explica)"
+                          aria-label="Tema da pesquisa de hype"
+                           placeholder="Tema (ex.: mistérios que a ciência não explica)"
                           value={hypeTema}
                           onChange={(e) => setHypeTema(e.target.value)}
                         />
                         <div className="flex gap-2">
                           <select
-                            className="nd-input flex-1"
+                            className="nd-select flex-1" aria-label="Período da pesquisa"
                             value={hypePeriodo}
                             onChange={(e) => setHypePeriodo(e.target.value)}
                           >
@@ -1947,7 +2111,7 @@ export default function NatoDarkStudio() {
                           </select>
                           <button onClick={handleHypeResearch} disabled={hypeLoading} className="nd-btn nd-btn-primary">
                             {hypeLoading ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                             ) : (
                               <><TrendingUp className="w-3.5 h-3.5" /> Pesquisar</>
                             )}
@@ -1957,7 +2121,7 @@ export default function NatoDarkStudio() {
 
                       {hypeResult && (
                         <div className="flex flex-col gap-2">
-                          <span className="text-[9px] text-gray-500">
+                          <span className="nd-meta">
                             {hypeResult.fonte} · {hypeResult.videos?.length || 0} vídeos · {hypeResult.web?.length || 0} páginas
                           </span>
 
@@ -1967,12 +2131,12 @@ export default function NatoDarkStudio() {
                               href={v.url}
                               target="_blank"
                               rel="noreferrer"
-                              className="flex gap-2 bg-black/40 border border-[#222] rounded-lg p-2 hover:border-[#8B0000] transition-colors"
+                              className="nd-hype-card"
                             >
-                              <img src={v.thumbnail} alt="" className="w-16 h-10 object-cover rounded shrink-0" />
+                              <img src={v.thumbnail} alt="" width={64} height={40} loading="lazy" />
                               <div className="flex-1 min-w-0">
-                                <p className="text-[10px] text-white truncate">{v.titulo}</p>
-                                <p className="text-[9px] text-gray-500 truncate">
+                                <p className="truncate text-[12px] font-semibold text-[var(--text)]">{v.titulo}</p>
+                                <p className="nd-meta truncate">
                                   {v.canal} · {v.views_texto} · {v.idade} · {v.views_por_dia}/dia
                                 </p>
                               </div>
@@ -1981,8 +2145,8 @@ export default function NatoDarkStudio() {
                           ))}
 
                           {hypeResult.sugestoes && (
-                            <div className="border-t border-[#222] pt-2 flex flex-col gap-1">
-                              <p className="text-[10px] font-bold text-white">Ângulos sugeridos</p>
+                            <div className="flex flex-col gap-1 border-t border-[var(--line)] pt-2">
+                              <p className="nd-label">Ângulos sugeridos</p>
                               {(hypeResult.sugestoes.titulos || []).map((titulo: string, i: number) => (
                                 <button
                                   key={`titulo-${i}`}
@@ -1990,7 +2154,8 @@ export default function NatoDarkStudio() {
                                     setScriptTema(titulo);
                                     showToast("success", "Título aplicado ao gerador de roteiro.");
                                   }}
-                                  className="text-left text-[10px] text-gray-300 hover:text-white hover:underline"
+                                  type="button"
+                                  className="text-left text-[12px] text-[var(--text-soft)] hover:text-[var(--accent-strong)]"
                                 >
                                   → {titulo}
                                 </button>
@@ -2002,19 +2167,20 @@ export default function NatoDarkStudio() {
                                     setScriptTema(angulo);
                                     showToast("success", "Ângulo aplicado ao gerador de roteiro.");
                                   }}
-                                  className="text-left text-[10px] text-gray-400 hover:text-white"
+                                  type="button"
+                                  className="text-left text-[12px] text-[var(--text-muted)] hover:text-[var(--accent-strong)]"
                                 >
                                   · {angulo}
                                 </button>
                               ))}
                               {hypeResult.sugestoes.insight && (
-                                <p className="nd-muted text-[10px]">{hypeResult.sugestoes.insight}</p>
+                                <p className="nd-hint">{hypeResult.sugestoes.insight}</p>
                               )}
                             </div>
                           )}
 
                           {(hypeResult.erros || []).map((erro: string, i: number) => (
-                            <p key={`erro-${i}`} className="text-[9px] text-amber-500/80">{erro}</p>
+                            <p key={`erro-${i}`} className="nd-hint text-[var(--warning)]">{erro}</p>
                           ))}
                         </div>
                       )}
@@ -2023,51 +2189,59 @@ export default function NatoDarkStudio() {
                   </div>
 
                   {/* COL 3: COMPILE STATUS & LOGS (RIGHT) */}
-                  <div className="lg:col-span-1 bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-4">
-                    <div>
-                      <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-1">
-                        <Settings className="w-4 h-4 text-[#8B0000]" /> Console de Compilação
+                  <div className="lg:col-span-1 nd-panel flex flex-col gap-4">
+                    <div className="nd-panel-head">
+                      <h3 className="nd-panel-title">
+                        <Settings className="nd-panel-icon h-4 w-4" aria-hidden="true" />
+                        Console de compilação
                       </h3>
-                      <p className="text-[11px] text-gray-500">Acompanhe os logs de processamento do FFmpeg.</p>
+                      <p className="nd-panel-subtitle">Acompanhe os logs de processamento do FFmpeg.</p>
                     </div>
 
                     {/* Final Video Preview if Ready */}
-                    {compileStatus === "pronto" && compiledVideoUrl ? (
-                      <div className="rounded-lg bg-black border border-[#222] overflow-hidden aspect-video flex flex-col justify-between p-1.5">
+                    {compileStatus === "pronto" && compiledVideoUrl && !videoUnavailable ? (
+                      <div className="nd-media-frame aspect-video">
                         <video
                           src={compiledVideoUrl}
                           controls
-                          className="w-full h-full object-contain"
+                          className="h-full w-full object-contain"
+                          onError={() => setVideoUnavailable(true)}
                         />
                       </div>
                     ) : (
-                      <div className="aspect-video rounded-lg border border-[#222] border-dashed flex flex-col items-center justify-center p-6 text-center bg-black/20">
+                      <div className="nd-dashed flex aspect-video flex-col items-center justify-center p-6 text-center">
                         {isCompiling ? (
                           <>
-                            <Loader2 className="w-8 h-8 text-[#8B0000] animate-spin mb-3" />
-                            <p className="text-xs text-white font-bold animate-pulse">Compilando vídeo...</p>
-                            <p className="text-[10px] text-gray-500 mt-1">Normalizando, concatenando e queimando legendas.</p>
+                            <Loader2 className="mb-3 h-8 w-8 animate-spin text-[var(--accent)]" aria-hidden="true" />
+                            <p className="text-[13px] font-semibold text-[var(--text)]">Compilando vídeo…</p>
+                            <p className="nd-hint">Normalizando, concatenando e queimando legendas.</p>
+                          </>
+                        ) : compileStatus === "pronto" && videoUnavailable ? (
+                          <>
+                            <Film className="mb-3 h-8 w-8 text-[var(--text-faint)]" aria-hidden="true" />
+                            <p className="text-[13px] font-semibold text-[var(--text-soft)]">Arquivo compilado indisponível.</p>
+                            <p className="nd-hint">Compile o vídeo novamente para gerar o arquivo.</p>
                           </>
                         ) : (
                           <>
-                            <Film className="w-8 h-8 text-gray-700 mb-3" />
-                            <p className="text-xs text-gray-500 font-bold">Nenhum vídeo compilado.</p>
-                            <p className="text-[10px] text-gray-600 mt-1">Clique no botão &quot;Compilar Vídeo&quot; acima para iniciar.</p>
+                            <Film className="mb-3 h-8 w-8 text-[var(--text-faint)]" aria-hidden="true" />
+                            <p className="text-[13px] font-semibold text-[var(--text-soft)]">Nenhum vídeo compilado.</p>
+                            <p className="nd-hint">Clique em &quot;Compilar vídeo&quot; para iniciar.</p>
                           </>
                         )}
                       </div>
                     )}
 
                     {/* Logs expandible output */}
-                    <div className="flex-1 flex flex-col gap-2 min-h-[220px]">
-                      <span className="text-[10px] font-extrabold uppercase text-gray-500 block">Logs do Servidor / FFmpeg</span>
-                      <div className="flex-1 bg-black border border-[#222] rounded-lg p-3 font-mono text-[10px] text-gray-400 overflow-y-auto max-h-[300px] flex flex-col gap-1 select-text">
+                    <div className="flex min-h-[220px] flex-1 flex-col gap-2">
+                      <span className="nd-label">Logs do servidor / FFmpeg</span>
+                      <div className="nd-console flex-1">
                         {compileLogs ? (
                           compileLogs.split("\n").map((line, idx) => (
-                            <div key={idx} className="whitespace-pre-wrap">{line}</div>
+                            <div key={idx} className="nd-log-line">{line}</div>
                           ))
                         ) : (
-                          <div className="text-gray-600 italic">Aguardando compilação...</div>
+                          <div className="nd-hint italic">Aguardando compilação…</div>
                         )}
                         <div ref={logEndRef} />
                       </div>
@@ -2086,74 +2260,71 @@ export default function NatoDarkStudio() {
         {activeTab === "batch" && (
           <div className="flex-1 flex flex-col gap-6">
             
-            {/* Batch Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#222] pb-5">
-              <div>
-                <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-                  Criar Vídeos em Lote (Batch)
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">Gere múltiplos vídeos dark de uma vez com processamento sequencial.</p>
-              </div>
-
-              <div className="flex gap-3">
-                {batchProjects.length > 0 && (
+            <SectionHeading
+              index="03 / Lote"
+              title="Vídeos em lote"
+              subtitle="Gere múltiplos vídeos dark de uma vez com processamento sequencial."
+              actions={
+                <>
+                  {batchProjects.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearBatchList}
+                      className="nd-btn"
+                    >
+                      Limpar fila
+                    </button>
+                  )}
                   <button
-                    onClick={handleClearBatchList}
-                    className="px-4 py-2 bg-[#111] hover:bg-[#222] border border-[#222] text-gray-400 hover:text-white text-xs font-bold rounded-lg cursor-pointer"
+                    type="button"
+                    onClick={() => {
+                      if (clipsBank.length === 0) {
+                        showToast("error", "Você precisa subir clipes no Banco de Clipes do Dashboard antes de criar um lote.");
+                      } else {
+                        setShowAddBatchModal(true);
+                      }
+                    }}
+                    className="nd-btn nd-btn-primary"
                   >
-                    Limpar Fila
+                    <Plus className="h-4 w-4" aria-hidden="true" /> Adicionar vídeo ao lote
                   </button>
-                )}
-                <button
-                  onClick={() => {
-                    if (clipsBank.length === 0) {
-                      showToast("error", "Você precisa subir clipes no Banco de Clipes do Dashboard antes de criar um lote.");
-                    } else {
-                      setShowAddBatchModal(true);
-                    }
-                  }}
-                  className="px-4 py-2 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded-lg transition-all duration-200 flex items-center gap-1.5 border border-red-900 shadow-md cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" /> Adicionar Vídeo ao Lote
-                </button>
-              </div>
-            </div>
+                </>
+              }
+            />
 
             <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6">
               
               {/* Batch list Left */}
-              <div className="lg:col-span-2 bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-4">
-                <h3 className="text-sm font-bold text-white mb-1">Fila de Projetos ({batchProjects.length})</h3>
+              <div className="lg:col-span-2 nd-panel flex flex-col gap-4">
+                <h3 className="nd-panel-title">Fila de projetos ({batchProjects.length})</h3>
                 
                 <div className="flex-1 overflow-y-auto flex flex-col gap-3 pr-1 max-h-[500px]">
                   {batchProjects.length === 0 ? (
-                    <div className="border border-[#222] border-dashed rounded-lg p-10 text-center text-xs text-gray-500 bg-black/10">
-                      Nenhum projeto adicionado à fila do lote. Adicione projetos no botão acima.
+                    <div className="nd-dashed p-10 text-center">
+                      <p className="nd-hint">Nenhum projeto na fila. Adicione projetos pelo botão acima.</p>
                     </div>
                   ) : (
                     batchProjects.map((p, idx) => (
-                      <div key={p.id || idx} className="bg-black border border-[#222] rounded-lg p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div key={p.id || idx} className="nd-batch-item md:flex-row md:items-center">
                         <div>
-                          <h4 className="font-bold text-white text-sm">{p.name}</h4>
+                          <h4 className="text-[13px] font-semibold text-[var(--text)]">{p.name}</h4>
                           <div className="flex items-center gap-2 mt-1">
-                            <span className="text-[9px] uppercase font-bold text-[#8B0000] bg-red-950/20 px-1.5 py-0.5 rounded border border-red-950/30">
-                              {p.format}
-                            </span>
-                            <span className="text-[10px] text-gray-500">
-                              {p.clip_ids.length} clipes selecionados
-                            </span>
+                            <span className="nd-chip">{p.format}</span>
+                            <span className="nd-meta">{p.clip_ids.length} clipes selecionados</span>
                           </div>
                         </div>
 
-                        <div className="max-w-xs truncate text-xs text-gray-500 font-mono italic">
+                        <div className="max-w-xs truncate font-mono text-[11px] italic text-[var(--text-muted)]">
                           Áudio: {p.audio_key ? p.audio_key.split("/").pop() : "Upload local"}
                         </div>
 
                         <button
+                          type="button"
                           onClick={() => setBatchProjects(batchProjects.filter((_, i) => i !== idx))}
-                          className="p-1.5 text-gray-600 hover:text-red-400 hover:bg-[#111] rounded self-end md:self-auto transition-colors"
+                          className="nd-icon-btn is-danger self-end md:self-auto"
+                          aria-label={`Remover ${p.name} da fila`}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                     ))
@@ -2162,41 +2333,40 @@ export default function NatoDarkStudio() {
               </div>
 
               {/* Batch compiler progress Right */}
-              <div className="lg:col-span-1 bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col justify-between gap-6">
+              <div className="lg:col-span-1 nd-panel flex flex-col justify-between gap-6">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-2">Processador do Lote</h3>
-                  <p className="text-xs text-gray-500 leading-relaxed">
+                  <h3 className="nd-panel-title">Processador do lote</h3>
+                  <p className="nd-panel-subtitle">
                     Compilar múltiplos vídeos dark pode levar alguns minutos. Eles serão processados sequencialmente em fila para não sobrecarregar o servidor.
                   </p>
                 </div>
 
                 {/* Progress Details */}
                 {batchStatus && (
-                  <div className="bg-black border border-[#222] p-4 rounded-lg flex flex-col gap-4">
+                  <div className="nd-inset flex flex-col gap-4">
                     <div>
-                      <div className="flex justify-between text-xs text-white font-bold mb-1.5">
-                        <span>Progresso Geral</span>
-                        <span>{Math.round(batchStatus.progress)}%</span>
+                      <div className="mb-1.5 flex justify-between">
+                        <span className="nd-label">Progresso geral</span>
+                        <span className="nd-meta">{Math.round(batchStatus.progress)}%</span>
                       </div>
-                      <div className="w-full bg-[#111] rounded-full h-2 overflow-hidden border border-[#222]">
+                      <div className="nd-progress">
                         <div
-                          className="bg-[#8B0000] h-full transition-all duration-300 shadow-[0_0_10px_rgba(139,0,0,0.8)]"
-                          style={{ width: `${batchStatus.progress}%` }}
+                          className="nd-progress-fill"
+                            role="progressbar"
+                            aria-valuenow={Math.round(batchStatus.progress)}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label="Progresso do lote"
+                          style={{ transform: `scaleX(${Math.min(100, Math.max(0, batchStatus.progress)) / 100})` }}
                         />
                       </div>
                     </div>
 
                     <div className="flex flex-col gap-2 max-h-48 overflow-y-auto">
                       {batchStatus.projects?.map((bp: any) => (
-                        <div key={bp.id} className="flex items-center justify-between text-xs border-b border-[#222]/50 pb-2">
-                          <span className="text-gray-300 font-semibold truncate pr-4 max-w-[150px]">{bp.name}</span>
-                          <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded ${
-                            bp.status === "pronto" ? "bg-green-950/40 text-green-400 border border-green-950" : 
-                            bp.status === "compilando" ? "bg-yellow-950/40 text-yellow-400 border border-yellow-950 animate-pulse" : 
-                            bp.status === "expirado" ? "bg-purple-950 text-purple-400" : "bg-gray-900 text-gray-400"
-                          }`}>
-                            {bp.status}
-                          </span>
+                        <div key={bp.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
+                          <span className="max-w-[150px] truncate pr-4 text-[12px] font-semibold text-[var(--text-soft)]">{bp.name}</span>
+                          <StatusPill status={bp.status} />
                         </div>
                       ))}
                     </div>
@@ -2206,26 +2376,27 @@ export default function NatoDarkStudio() {
                         href={batchStatus.zip_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="w-full py-2.5 bg-green-700 hover:bg-green-800 text-white text-xs font-bold rounded-lg flex items-center justify-center gap-2 shadow-lg border border-green-800 cursor-pointer text-center"
+                        className="nd-btn nd-btn-primary w-full"
                       >
-                        <Download className="w-4 h-4" /> Baixar Todos (ZIP)
+                        <Download className="h-4 w-4" aria-hidden="true" /> Baixar todos (ZIP)
                       </a>
                     )}
                   </div>
                 )}
 
                 <button
+                  type="button"
                   onClick={handleCompileBatch}
                   disabled={batchProjects.length === 0 || isCompilingBatch}
-                  className="w-full py-3 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded-lg flex items-center justify-center gap-2 border border-red-900 shadow-md disabled:opacity-50 cursor-pointer"
+                  className="nd-btn nd-btn-primary w-full"
                 >
                   {isCompilingBatch ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Compilando Fila...
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Compilando fila…
                     </>
                   ) : (
                     <>
-                      <Play className="w-4 h-4" /> Compilar Lote
+                      <Play className="h-4 w-4" aria-hidden="true" /> Compilar lote
                     </>
                   )}
                 </button>
@@ -2241,58 +2412,58 @@ export default function NatoDarkStudio() {
         {activeTab === "cutter" && (
           <div className="flex-1 flex flex-col gap-6 max-w-4xl mx-auto w-full">
             
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-                <Scissors className="w-6 h-6 text-[#8B0000]" /> Cortador de Vídeo Dedicado
-              </h2>
-              <p className="text-sm text-gray-500 mt-1">Extraia trechos curtos (5-10s) de links ou arquivos e mande direto para seu banco de clipes.</p>
-            </div>
+            <SectionHeading
+              index="04 / Cortador"
+              title="Cortador de vídeo"
+              subtitle="Extraia trechos curtos (5–10s) de links ou arquivos e envie direto ao banco de clipes."
+              icon={<Scissors />}
+            />
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               
               {/* Form Input left */}
-              <div className="md:col-span-1 bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-5">
+              <div className="md:col-span-1 nd-panel flex flex-col gap-5">
                 
                 {/* Mode toggle */}
-                <div className="flex bg-black p-1 rounded-lg border border-[#222]">
+                <div className="nd-segmented" role="group" aria-label="Origem do vídeo">
                   <button
+                    type="button"
                     onClick={() => { setCutterMode("url"); setCutterJobId(null); setCutterJobStatus("idle"); }}
-                    className={`flex-1 py-1.5 text-xs font-bold rounded transition-colors ${
-                      cutterMode === "url" ? "bg-[#8B0000] text-white" : "text-gray-400"
-                    }`}
+                    aria-pressed={cutterMode === "url"}
+                    className="nd-segment"
                   >
                     Por URL
                   </button>
                   <button
+                    type="button"
                     onClick={() => { setCutterMode("upload"); setCutterJobId(null); setCutterJobStatus("idle"); }}
-                    className={`flex-1 py-1.5 text-xs font-bold rounded transition-colors ${
-                      cutterMode === "upload" ? "bg-[#8B0000] text-white" : "text-gray-400"
-                    }`}
+                    aria-pressed={cutterMode === "upload"}
+                    className="nd-segment"
                   >
-                    Por Upload
+                    Por upload
                   </button>
                 </div>
 
                 <form onSubmit={handleCutterSourceSubmit} className="flex flex-col gap-4">
                   {cutterMode === "url" ? (
                     <div>
-                      <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">URL do Vídeo</label>
+                      <label className="nd-label">URL do Vídeo</label>
                       <input
                         type="url"
                         placeholder="YouTube, TikTok, Instagram, MP4 direto"
                         value={cutterUrl}
                         onChange={(e) => setCutterUrl(e.target.value)}
-                        className="w-full bg-black border border-[#222] rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-[#8B0000]"
+                        className="nd-input"
                       />
                     </div>
                   ) : (
                     <div>
-                      <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">Arquivo de Vídeo</label>
+                      <label className="nd-label">Arquivo de Vídeo</label>
                       <input
                         type="file"
                         accept="video/mp4,video/quicktime,video/x-matroska"
                         onChange={(e) => setCutterFile(e.target.files ? e.target.files[0] : null)}
-                        className="w-full bg-black border border-[#222] rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-[#8B0000]"
+                        className="nd-input"
                       />
                     </div>
                   )}
@@ -2300,43 +2471,43 @@ export default function NatoDarkStudio() {
                   <button
                     type="submit"
                     disabled={cutterJobStatus === "downloading"}
-                    className="w-full py-2 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="w-full py-2 nd-btn nd-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {cutterJobStatus === "downloading" ? (
                       <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Carregando Vídeo...
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Carregando vídeo…
                       </>
                     ) : (
                       <>
-                        <LinkIcon className="w-3.5 h-3.5" /> Analisar Mídia
+                        <LinkIcon className="h-3.5 w-3.5" aria-hidden="true" /> Analisar mídia
                       </>
                     )}
                   </button>
                 </form>
 
                 {cutterError && (
-                  <div className="bg-red-950/40 border border-red-900 rounded p-3 text-red-300 text-xs flex gap-2">
-                    <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <div className="nd-inset flex gap-2 text-[var(--error)]">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
                     <p>{cutterError}</p>
                   </div>
                 )}
               </div>
 
               {/* Preview and cut settings right */}
-              <div className="md:col-span-2 bg-[#111] border border-[#222] rounded-xl p-5 flex flex-col gap-5 justify-between">
+              <div className="md:col-span-2 nd-panel flex flex-col gap-5 justify-between">
                 
                 {/* Video Player Preview if analyzed */}
                 {cutterJobStatus === "idle" && (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-12 border border-[#222] border-dashed rounded-lg bg-black/10 text-xs text-gray-500 min-h-60">
-                    Aguardando análise de vídeo. Insira uma URL ou arquivo ao lado.
+                  <div className="nd-dashed flex min-h-60 flex-1 flex-col items-center justify-center p-12 text-center">
+                    <p className="nd-hint">Aguardando análise de vídeo. Insira uma URL ou arquivo ao lado.</p>
                   </div>
                 )}
 
                 {cutterJobStatus === "downloading" && (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-12 border border-[#222] border-dashed rounded-lg bg-black/10 min-h-60">
-                    <Loader2 className="w-8 h-8 text-[#8B0000] animate-spin mb-3" />
-                    <p className="text-xs text-white font-bold animate-pulse">Baixando e processando mídia...</p>
-                    <p className="text-[10px] text-gray-500 mt-1">O yt-dlp está extraindo o conteúdo do link.</p>
+                  <div className="nd-dashed flex min-h-60 flex-1 flex-col items-center justify-center p-12 text-center">
+                    <Loader2 className="mb-3 h-8 w-8 animate-spin text-[var(--accent)]" aria-hidden="true" />
+                    <p className="text-[13px] font-semibold text-[var(--text)]">Baixando e processando mídia…</p>
+                    <p className="nd-hint">O yt-dlp está extraindo o conteúdo do link.</p>
                   </div>
                 )}
 
@@ -2344,7 +2515,7 @@ export default function NatoDarkStudio() {
                   <div className="flex-1 flex flex-col gap-4">
                     
                     {/* Media Player */}
-                    <div className="rounded-lg bg-black border border-[#222] overflow-hidden aspect-video relative flex items-center justify-center">
+                    <div className="nd-media-frame aspect-video">
                       <video
                         src={cutterPreviewUrl.startsWith("/") ? `${API_BASE}${cutterPreviewUrl}` : cutterPreviewUrl}
                         controls
@@ -2353,12 +2524,12 @@ export default function NatoDarkStudio() {
                     </div>
 
                     {/* Cut controls Form */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[#222] pt-4">
+                    <div className="grid grid-cols-1 gap-4 border-t border-[var(--line)] pt-4 md:grid-cols-2">
                       
                       <div className="flex flex-col gap-3">
                         <div className="grid grid-cols-2 gap-3">
                           <div>
-                            <label className="text-[9px] text-gray-400 uppercase font-bold block mb-1">Ponto de Início (s)</label>
+                            <label className="nd-label">Ponto de Início (s)</label>
                             <input
                               type="number"
                               step="0.5"
@@ -2366,15 +2537,15 @@ export default function NatoDarkStudio() {
                               max={cutterDuration}
                               value={cutStart}
                               onChange={(e) => setCutStart(parseFloat(e.target.value))}
-                              className="bg-black border border-[#222] rounded px-3 py-1.5 text-xs text-white focus:outline-none w-full"
+                              className="nd-input"
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] text-gray-400 uppercase font-bold block mb-1">Modo de Corte</label>
+                            <label className="nd-label">Modo de Corte</label>
                             <select
                               value={cutMode}
                               onChange={(e) => setCutMode(e.target.value as any)}
-                              className="bg-black border border-[#222] rounded px-3 py-1.5 text-xs text-white focus:outline-none w-full"
+                              className="nd-select"
                             >
                               <option value="5">Cortar 5 segundos</option>
                               <option value="10">Cortar 10 segundos</option>
@@ -2385,14 +2556,14 @@ export default function NatoDarkStudio() {
 
                         {cutMode === "custom" && (
                           <div>
-                            <label className="text-[9px] text-gray-400 uppercase font-bold block mb-1">Duração do Corte (s)</label>
+                            <label className="nd-label">Duração do Corte (s)</label>
                             <input
                               type="number"
                               step="0.5"
                               min="1"
                               value={cutDuration}
                               onChange={(e) => setCutDuration(parseFloat(e.target.value))}
-                              className="bg-black border border-[#222] rounded px-3 py-1.5 text-xs text-white focus:outline-none w-full"
+                              className="nd-input"
                             />
                           </div>
                         )}
@@ -2400,13 +2571,13 @@ export default function NatoDarkStudio() {
 
                       <div className="flex flex-col gap-3">
                         <div>
-                          <label className="text-[9px] text-gray-400 uppercase font-bold block mb-1">Nome do Clipe (Opcional)</label>
+                          <label className="nd-label">Nome do Clipe (Opcional)</label>
                           <input
                             type="text"
                             placeholder="Nome para salvar no banco"
                             value={cutClipName}
                             onChange={(e) => setCutClipName(e.target.value)}
-                            className="bg-black border border-[#222] rounded px-3 py-1.5 text-xs text-white focus:outline-none w-full"
+                            className="nd-input"
                           />
                         </div>
 
@@ -2416,9 +2587,9 @@ export default function NatoDarkStudio() {
                             id="add-to-bank-check"
                             checked={cutAddToBank}
                             onChange={(e) => setCutAddToBank(e.target.checked)}
-                            className="rounded accent-[#8B0000] bg-black border-[#222]"
+                            className="nd-check"
                           />
-                          <label htmlFor="add-to-bank-check" className="text-xs text-gray-400 cursor-pointer">
+                          <label htmlFor="add-to-bank-check" className="cursor-pointer text-[12px] text-[var(--text-soft)]">
                             Adicionar clipe cortado ao Banco de Clipes
                           </label>
                         </div>
@@ -2430,19 +2601,19 @@ export default function NatoDarkStudio() {
 
                 {/* Compile results */}
                 {cutterJobStatus === "completed" && cutResultUrl && (
-                  <div className="bg-black border border-green-950 p-4 rounded-lg mt-3 flex items-center justify-between gap-4">
+                  <div className="nd-inset mt-3 flex items-center justify-between gap-4">
                     <div>
-                      <span className="text-xs text-green-400 font-bold block mb-0.5">Corte Pronto!</span>
-                      <p className="text-[10px] text-gray-500">O trecho selecionado foi recortado e salvo no storage.</p>
+                      <span className="mb-0.5 block text-[12px] font-semibold text-[var(--success)]">Corte pronto</span>
+                      <p className="nd-hint">O trecho selecionado foi recortado e salvo no storage.</p>
                     </div>
                     <div className="flex gap-2">
                       <a
                         href={cutResultUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-3 py-1.5 bg-green-700 hover:bg-green-800 text-white text-xs font-bold rounded flex items-center gap-1.5 transition-colors"
+                        className="nd-btn"
                       >
-                        <Download className="w-3.5 h-3.5" /> Baixar Clipe
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" /> Baixar clipe
                       </a>
                     </div>
                   </div>
@@ -2451,17 +2622,18 @@ export default function NatoDarkStudio() {
                 {/* Cut execution button */}
                 {cutterJobStatus === "analyzed" || cutterJobStatus === "processing" || cutterJobStatus === "completed" ? (
                   <button
+                    type="button"
                     onClick={handleCutVideo}
                     disabled={cuttingProgress}
-                    className="w-full mt-4 py-3 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded-lg flex items-center justify-center gap-2 border border-red-900 shadow-md cursor-pointer disabled:opacity-50"
+                    className="nd-btn nd-btn-primary mt-4 w-full"
                   >
                     {cuttingProgress ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" /> Recortando com FFmpeg...
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Recortando com FFmpeg…
                       </>
                     ) : (
                       <>
-                        <Scissors className="w-4 h-4" /> Cortar e Processar
+                        <Scissors className="h-4 w-4" aria-hidden="true" /> Cortar e processar
                       </>
                     )}
                   </button>
@@ -2478,28 +2650,27 @@ export default function NatoDarkStudio() {
 
       {/* --- CREATE NEW PROJECT MODAL --- */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[#111] border border-[#222] rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-lg font-bold text-white mb-4">Criar Novo Projeto</h3>
+        <ModalFrame titleId="titulo-criar-projeto" onClose={() => setShowCreateModal(false)}>
+            <h3 id="titulo-criar-projeto" className="nd-modal-title">Criar novo projeto</h3>
             <form onSubmit={handleCreateProject} className="flex flex-col gap-4">
               <div>
-                <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">Nome do Projeto</label>
+                <label className="nd-label">Nome do Projeto</label>
                 <input
                   type="text"
                   placeholder="Projeto Dark #1"
                   value={newProjectName}
                   onChange={(e) => setNewProjectName(e.target.value)}
-                  className="w-full bg-black border border-[#222] rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-[#8B0000]"
+                  className="nd-input"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">Formato do Vídeo</label>
+                <label className="nd-label">Formato do Vídeo</label>
                 <select
                   value={newProjectFormat}
                   onChange={(e) => setNewProjectFormat(e.target.value)}
-                  className="w-full bg-black border border-[#222] rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-[#8B0000]"
+                  className="nd-input"
                 >
                   <option value="shorts">Shorts 9:16 (1080x1920)</option>
                   <option value="standard">Padrão 16:9 (1920x1080)</option>
@@ -2507,52 +2678,50 @@ export default function NatoDarkStudio() {
                 </select>
               </div>
 
-              <div className="flex gap-3 mt-2">
+              <div className="nd-modal-actions mt-2">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="flex-1 py-2 bg-[#222] hover:bg-[#333] border border-[#333] text-gray-300 text-xs font-bold rounded cursor-pointer"
+                  className="nd-btn"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded cursor-pointer"
+                  className="nd-btn nd-btn-primary"
                 >
-                  Criar Projeto
+                  Criar projeto
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </ModalFrame>
       )}
 
       {/* --- ADD BATCH PROJECT MODAL --- */}
       {showAddBatchModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[#111] border border-[#222] rounded-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
-            <h3 className="text-lg font-bold text-white mb-4">Adicionar Projeto ao Lote</h3>
+        <ModalFrame titleId="titulo-adicionar-lote" onClose={() => setShowAddBatchModal(false)}>
+            <h3 id="titulo-adicionar-lote" className="nd-modal-title">Adicionar projeto ao lote</h3>
             <form onSubmit={handleAddProjectToBatchList} className="flex flex-col gap-4">
               
               <div>
-                <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">Nome do Projeto</label>
+                <label className="nd-label">Nome do Projeto</label>
                 <input
                   type="text"
                   placeholder="Lote Item #1"
                   value={batchProjName}
                   onChange={(e) => setBatchProjName(e.target.value)}
-                  className="w-full bg-black border border-[#222] rounded px-3 py-2 text-xs text-white focus:outline-none focus:border-[#8B0000]"
+                  className="nd-input"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">Formato</label>
+                  <label className="nd-label">Formato</label>
                   <select
                     value={batchProjFormat}
                     onChange={(e) => setBatchProjFormat(e.target.value)}
-                    className="w-full bg-black border border-[#222] rounded px-3 py-2 text-xs text-white focus:outline-none"
+                    className="nd-input"
                   >
                     <option value="shorts">Shorts 9:16</option>
                     <option value="standard">Padrão 16:9</option>
@@ -2560,26 +2729,26 @@ export default function NatoDarkStudio() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">Voz (Áudio MP3/WAV)</label>
+                  <label className="nd-label">Voz (Áudio MP3/WAV)</label>
                   <input
                     type="file"
                     id="batch-audio-input"
                     accept="audio/*"
                     onChange={(e) => setBatchProjAudioFile(e.target.files ? e.target.files[0] : null)}
-                    className="w-full bg-black border border-[#222] rounded px-2 py-1 text-[11px] text-white focus:outline-none"
+                    className="w-full nd-input px-2 py-1 text-[11px] text-white"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1">Legendas / Roteiro</label>
+                <label className="nd-label">Legendas / Roteiro</label>
                 <textarea
                   placeholder="Roteiro..."
                   value={batchProjScript}
                   onChange={(e) => setBatchProjScript(e.target.value)}
                   rows={3}
-                  className="w-full bg-black border border-[#222] rounded px-3 py-2 text-xs text-white focus:outline-none"
+                  className="nd-input"
                 />
                 <div className="flex items-center gap-2 mt-1.5">
                   <input
@@ -2587,9 +2756,9 @@ export default function NatoDarkStudio() {
                     id="batch-burn-leg"
                     checked={batchProjBurnLeg}
                     onChange={(e) => setBatchProjBurnLeg(e.target.checked)}
-                    className="rounded accent-[#8B0000] bg-black border-[#222]"
+                    className="nd-check"
                   />
-                  <label htmlFor="batch-burn-leg" className="text-[10px] text-gray-400 cursor-pointer">
+                  <label htmlFor="batch-burn-leg" className="nd-hint cursor-pointer">
                     Queimar legendas no vídeo
                   </label>
                 </div>
@@ -2600,7 +2769,7 @@ export default function NatoDarkStudio() {
                 <label className="text-[10px] text-gray-400 uppercase font-bold block mb-1.5">
                   Selecionar Clipes da Timeline (Clique em ordem para sequenciar)
                 </label>
-                <div className="border border-[#222] rounded-lg p-3 bg-black/30 grid grid-cols-2 gap-2 max-h-36 overflow-y-auto">
+                <div className="nd-inset grid max-h-36 grid-cols-2 gap-2 overflow-y-auto">
                   {clipsBank.map((clip) => {
                     const isSelected = batchProjSelectedClips.includes(clip.id);
                     const orderIndex = batchProjSelectedClips.indexOf(clip.id);
@@ -2608,19 +2777,13 @@ export default function NatoDarkStudio() {
                       <div
                         key={clip.id}
                         onClick={() => toggleBatchClipSelection(clip.id)}
-                        className={`border rounded p-2 flex items-center justify-between cursor-pointer select-none transition-all duration-200 ${
-                          isSelected 
-                            ? "bg-[#8B0000]/10 border-[#8B0000]" 
-                            : "bg-black border-[#222] hover:border-[#333]"
-                        }`}
+                        className={`nd-clip-option ${isSelected ? "is-selected" : ""}`}
                       >
-                        <span className="text-[10px] font-bold text-white truncate pr-2">{clip.name}</span>
+                        <span className="truncate pr-2 text-[12px] font-semibold text-[var(--text)]">{clip.name}</span>
                         {isSelected ? (
-                          <span className="bg-[#8B0000] text-white rounded-full w-4 h-4 flex items-center justify-center text-[9px] font-extrabold">
-                            {orderIndex + 1}
-                          </span>
+                          <span className="nd-clip-order">{orderIndex + 1}</span>
                         ) : (
-                          <span className="text-[9px] text-gray-500">+{clip.duration.toFixed(0)}s</span>
+                          <span className="nd-meta">+{clip.duration.toFixed(0)}s</span>
                         )}
                       </div>
                     );
@@ -2628,24 +2791,23 @@ export default function NatoDarkStudio() {
                 </div>
               </div>
 
-              <div className="flex gap-3 mt-3">
+              <div className="nd-modal-actions mt-3">
                 <button
                   type="button"
                   onClick={() => setShowAddBatchModal(false)}
-                  className="flex-1 py-2 bg-[#222] hover:bg-[#333] border border-[#333] text-gray-300 text-xs font-bold rounded cursor-pointer"
+                  className="nd-btn"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 bg-[#8B0000] hover:bg-[#a60000] text-white text-xs font-bold rounded cursor-pointer"
+                  className="nd-btn nd-btn-primary"
                 >
-                  Adicionar ao Lote
+                  Adicionar ao lote
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </ModalFrame>
       )}
 
     </div>
