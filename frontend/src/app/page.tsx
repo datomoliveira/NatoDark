@@ -292,6 +292,9 @@ export default function NatoDarkStudio() {
   // General app notifications
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
+  // O Pages responde apenas as rotas de texto; o resto exige backend local.
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+
   // Trigger notification helper
   const showToast = (type: "success" | "error", message: string) => {
     setNotification({ type, message });
@@ -415,8 +418,16 @@ export default function NatoDarkStudio() {
     try {
       const res = await fetch(`${API_BASE}/api/projects`);
       const data = await res.json();
+      if (!Array.isArray(data)) {
+        setApiOnline(false);
+        setProjects([]);
+        return;
+      }
+      setApiOnline(true);
       setProjects(data);
     } catch (err) {
+      setApiOnline(false);
+      setProjects([]);
       showToast("error", "Erro ao conectar com o servidor da API.");
     }
   };
@@ -426,9 +437,10 @@ export default function NatoDarkStudio() {
     try {
       const res = await fetch(`${API_BASE}/api/clips`);
       const data = await res.json();
-      setClipsBank(data);
+      setClipsBank(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Failed to fetch clip bank:", err);
+      setClipsBank([]);
     }
   };
 
@@ -1247,8 +1259,17 @@ export default function NatoDarkStudio() {
 
         <div className="nd-topbar-end">
           <div className="nd-status" role="status">
-            <span className="nd-status-dot" aria-hidden="true" />
-            <span>API conectada</span>
+            <span
+              className={`nd-status-dot${apiOnline === false ? " is-warn" : apiOnline === null ? " is-off" : ""}`}
+              aria-hidden="true"
+            />
+            <span>
+              {apiOnline === false
+                ? "Backend local indisponível"
+                : apiOnline === null
+                  ? "Conectando…"
+                  : "API conectada"}
+            </span>
           </div>
         </div>
       </header>
@@ -1294,9 +1315,13 @@ export default function NatoDarkStudio() {
                     <span className="nd-empty-mark">
                       <Film className="h-6 w-6" aria-hidden="true" />
                     </span>
-                    <h3 className="nd-empty-title">Nenhum projeto encontrado</h3>
+                    <h3 className="nd-empty-title">
+                      {apiOnline === false ? "Backend local indisponível" : "Nenhum projeto encontrado"}
+                    </h3>
                     <p className="nd-empty-copy">
-                      Comece criando um projeto único ou um lote automatizado usando clipes do seu banco.
+                      {apiOnline === false
+                        ? "O pages.dev faz apenas roteiros. Para projetos, compilação e cortes, rode start_backend.sh e abra http://localhost:3000."
+                        : "Comece criando um projeto único ou um lote automatizado usando clipes do seu banco."}
                     </p>
                     <button
                       type="button"
