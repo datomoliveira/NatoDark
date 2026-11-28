@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=NatoDark Frontend
+Comment=Inicia o Next.js local do NatoDark na porta 3000
+Exec=/home/fael/Documentos/NatoDark/start_frontend.sh
+Path=/home/fael/Documentos/NatoDark
+Terminal=true
+Icon=utilities-terminal
+Categories=Development;
+NoDisplay=false

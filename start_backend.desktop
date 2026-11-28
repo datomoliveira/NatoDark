@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=NatoDark Backend
+Comment=Inicia a API local do NatoDark na porta 8000
+Exec=/home/fael/Documentos/NatoDark/start_backend.sh
+Path=/home/fael/Documentos/NatoDark
+Terminal=true
+Icon=utilities-terminal
+Categories=Development;
+NoDisplay=false
