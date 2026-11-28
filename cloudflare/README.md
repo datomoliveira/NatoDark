@@ -9,7 +9,7 @@ e sem expor chave na API.
 | Tarefa | Onde | Por quê |
 |---|---|---|
 | Gerar roteiro (router multi-provider) | **Pages Function** `/api/*` ✅ | Roda no mesmo projeto Pages e enxerga os Secrets já cadastrados |
-| Escolher queries de mídia por bloco | Pages Function / backend ✅ | Também é só texto |
+| Escolher queries de mídia por bloco | **Pages Function** `/api/ai/text` ✅ | O backend pede a decisão textual; a Pages usa os Secrets |
 | Worker separado `natodark-studio` | **deployado** ✅ | API fora do Pages; enxerga os próprios Secrets (diferentes dos do Pages) |
 | Clipes do YouTube (yt-dlp + recorte) | backend local ✅ | Workers não têm yt-dlp nem ffmpeg |
 | Buscar stock (Pexels/Pixabay/Openverse/Wikimedia) | backend local ✅ | Precisa das chaves de stock e storage |
@@ -168,6 +168,31 @@ Resposta (mesmo formato do backend Python):
 
 Cole `roteiro_texto` no campo de roteiro do projeto local — o botão
 **"Buscar e aplicar mídia"** lê os blocos e monta a timeline.
+
+### Ponte Cloudflare ↔ máquina local
+
+As IA dos Secrets não ficam “só no roteiro”. O backend local (`backend/cloudflare_bridge.py`)
+chama a Pages Function e recebe só **texto/JSON** de volta; as chaves nunca saem da Cloudflare.
+O PC continua sendo quem baixa clipes, roda TTS/Whisper/ffmpeg e monta a timeline.
+
+```text
+PC: /api/ai/plano  ->  Pages: /api/scripts/generate + /api/ai/text  ->  PC: media_scout + ffmpeg
+```
+
+Rotas do backend local:
+
+```bash
+curl http://127.0.0.1:8000/api/ai/status
+curl -X POST http://127.0.0.1:8000/api/ai/plano \
+  -H 'Content-Type: application/json' \
+  -d '{"tema":"Flamengo campeão brasileiro 2026","duracao_segundos":300,"projeto_id":"..."}'
+```
+
+Variáveis opcionais do backend: `NATODARK_PAGES_URL` (default `https://natodark.pages.dev`),
+`NATODARK_PAGES_API_KEY` (só se `API_TOKEN` estiver configurado no Pages),
+`NATODARK_PAGES_TIMEOUT` (default `120`) e `NATODARK_USE_CLOUDFLARE_AI=0` para desligar a
+ponte e forçar o router gratuito local. Se a Cloudflare falhar, o `media_scout` cai para o
+router local automaticamente — a produção não trava.
 
 ### Guardar roteiros no R2 (opcional)
 
