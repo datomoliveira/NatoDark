@@ -160,6 +160,28 @@ def _filtro_enquadramento(
         return padrao
 
 
+def _filtro_motion(width: int, height: int, duracao: float, indice: int) -> str:
+    """Zoom/pan para stills: quebra a estática sem custo de ML extra."""
+    total = max(1.0, 30.0 * float(duracao))
+    zmax = 1.10 + 0.02 * (indice % 3)
+    z = f"1+({zmax:.3f}-1)*on/{total:.2f}"
+    cx = "iw/2-(iw/zoom/2)"
+    cy = "ih/2-(ih/zoom/2)"
+    modo = indice % 4
+    if modo == 1:
+        x, y = f"(iw-iw/zoom)*on/{total:.2f}", cy
+    elif modo == 2:
+        x, y = f"(iw-iw/zoom)*(1-on/{total:.2f})", cy
+    elif modo == 3:
+        x, y = cx, f"(ih-ih/zoom)*on/{total:.2f}"
+    else:
+        x, y = cx, cy
+    return (
+        f"zoompan=z='{z}':x='{x}':y='{y}':d=1:"
+        f"s={width}x{height}:fps=30"
+    )
+
+
 def _renderizar_hyperframes(
     project_id: str,
     itens: List[dict],
@@ -329,6 +351,10 @@ def compile_project_pipeline(project_id: str, engine: Optional[str] = None) -> s
                     eh_video=False, trim_start=0.0, duracao=duration,
                     ffmpeg_exe=ffmpeg_exe, workdir=inputs_dir, project_id=project_id,
                 )
+                if os.environ.get("NATODARK_IMAGE_MOTION", "1").strip().lower() not in (
+                    "0", "false", "no", "off",
+                ):
+                    vf_filter += "," + _filtro_motion(width, height, duration, idx)
                 cmd = [
                     ffmpeg_exe, "-y",
                     "-loop", "1",
