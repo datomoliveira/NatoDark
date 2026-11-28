@@ -236,6 +236,9 @@ def _renderizar_hyperframes(
                             "path": item["path"],
                             "type": item.get("type", "video"),
                             "duration": item.get("duration", 5.0),
+                            "trim_start": item.get("trim_start", 0.0),
+                            "efeito": item.get("efeito", "zoom_in"),
+                            "intensidade": item.get("intensidade", 1.0),
                         }
                         for item in itens
                     ],
@@ -304,6 +307,114 @@ def _renderizar_hyperframes(
         return False
 
 
+def _normalizar_timeline_ffmpeg(
+    project_id: str,
+    timeline: List[dict],
+    inputs_dir: str,
+    normalized_dir: str,
+    width: int,
+    height: int,
+    ffmpeg_exe: str,
+):
+    """Caminho clássico: re-encode de cada segmento para MP4 1920x1080.
+
+    Usado pelo engine ffmpeg e como fallback se o HyperFrames falhar.
+    """
+    normalized_paths: List[str] = []
+    normalized_itens: List[dict] = []
+    for idx, item in enumerate(timeline):
+        item_id = item.get("id", f"clip_{idx}")
+        item_type = item.get("type", "video")
+        storage_key = item.get("key")
+        duration = float(item.get("duration", 5.0))
+        trim_start = float(item.get("trim_start", 0.0))
+        trim_end = float(item.get("trim_end", 0.0))
+
+        local_ext = os.path.splitext(storage_key)[1] if storage_key else ".mp4"
+        if item_type == "image" and not local_ext:
+            local_ext = ".png"
+        local_in_path = os.path.join(inputs_dir, f"{item_id}{local_ext}")
+
+        log_compile(project_id, f"Baixando mídia {idx+1}/{len(timeline)}: {storage_key}")
+        download_file(storage_key, local_in_path)
+
+        local_norm_path = os.path.join(normalized_dir, f"norm_{idx}.mp4")
+
+        if item_type == "image":
+            log_compile(project_id, f"Convertendo imagem estática em vídeo (Duração: {duration}s)")
+            vf_filter = _filtro_enquadramento(
+                local_in_path, width, height,
+                eh_video=False, trim_start=0.0, duracao=duration,
+                ffmpeg_exe=ffmpeg_exe, workdir=inputs_dir, project_id=project_id,
+            )
+            if os.environ.get("NATODARK_IMAGE_MOTION", "1").strip().lower() not in (
+                "0", "false", "no", "off",
+            ):
+                plano_motion = item.get("motion_plan") or {}
+                if not isinstance(plano_motion, dict):
+                    plano_motion = {}
+                extra = _filtro_motion(
+                    width, height, duration, idx,
+                    plano_motion.get("efeito"),
+                    float(plano_motion.get("intensidade") or 1.0),
+                )
+                if extra:
+                    vf_filter += "," + extra
+            cmd = [
+                ffmpeg_exe, "-y",
+                "-loop", "1",
+                "-framerate", "30",
+                "-i", local_in_path,
+                "-t", str(duration),
+                "-vf", vf_filter,
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                local_norm_path,
+            ]
+        else:
+            log_compile(project_id, f"Normalizando clipe de vídeo {idx+1} (Trim Start: {trim_start}s, Trim End: {trim_end}s)")
+            vf_filter = _filtro_enquadramento(
+                local_in_path, width, height,
+                eh_video=True, trim_start=trim_start,
+                duracao=(trim_end - trim_start) if trim_end > trim_start else duration,
+                ffmpeg_exe=ffmpeg_exe, workdir=inputs_dir, project_id=project_id,
+            )
+            cmd = [ffmpeg_exe, "-y"]
+            if trim_start > 0:
+                cmd.extend(["-ss", f"{trim_start:.2f}"])
+            if trim_end > trim_start:
+                cmd.extend(["-t", f"{trim_end - trim_start:.2f}"])
+            cmd.extend([
+                "-i", local_in_path,
+                "-vf", vf_filter,
+                "-r", "30",
+                "-an",
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                local_norm_path,
+            ])
+
+        log_compile(project_id, f"Executando normalização do clipe {idx+1}...")
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if res.returncode != 0:
+            log_compile(project_id, f"Erro na normalização do clipe {idx+1}: {res.stderr}")
+            raise RuntimeError(f"Falha ao normalizar clipe {idx+1}")
+
+        normalized_paths.append(local_norm_path)
+        duracao_normalizada = (
+            (trim_end - trim_start)
+            if item_type == "video" and trim_end > trim_start
+            else duration
+        )
+        # Todos os normalizados sao MP4 sem audio — o HyperFrames so os sequencia.
+        normalized_itens.append({
+            "path": local_norm_path,
+            "type": "video",
+            "duration": max(0.04, duracao_normalizada),
+        })
+    return normalized_paths, normalized_itens
+
+
 # Compile single project process
 def compile_project_pipeline(project_id: str, engine: Optional[str] = None) -> str:
     """
@@ -351,117 +462,59 @@ def compile_project_pipeline(project_id: str, engine: Optional[str] = None) -> s
             
         log_compile(project_id, f"Resolução de saída selecionada: {width}x{height} (Formato: {fmt})")
         
-        # 1. Download and normalize timeline clips
-        normalized_paths = []
+        # 1. Prepara a midia. O HyperFrames recebe os arquivos originais:
+        #    trim e motion viram atributos/CSS no navegador, sem re-encode por
+        #    corte. O engine ffmpeg (e o fallback) normaliza cada segmento.
+        normalized_paths: List[str] = []
         normalized_itens: List[dict] = []
-        for idx, item in enumerate(timeline):
-            item_id = item.get("id", f"clip_{idx}")
-            item_type = item.get("type", "video") # 'video' or 'image'
-            storage_key = item.get("key")
-            duration = float(item.get("duration", 5.0))
-            trim_start = float(item.get("trim_start", 0.0))
-            trim_end = float(item.get("trim_end", 0.0))
-            
-            # Local input path
-            local_ext = os.path.splitext(storage_key)[1] if storage_key else ".mp4"
-            if item_type == "image" and not local_ext:
-                local_ext = ".png"
-            local_in_path = os.path.join(inputs_dir, f"{item_id}{local_ext}")
-            
-            # Download file from storage
-            log_compile(project_id, f"Baixando mídia {idx+1}/{len(timeline)}: {storage_key}")
-            download_file(storage_key, local_in_path)
-            
-            # Normalize path
-            local_norm_path = os.path.join(normalized_dir, f"norm_{idx}.mp4")
-            
-            if item_type == "image":
-                log_compile(project_id, f"Convertendo imagem estática em vídeo (Duração: {duration}s)")
-                vf_filter = _filtro_enquadramento(
-                    local_in_path, width, height,
-                    eh_video=False, trim_start=0.0, duracao=duration,
-                    ffmpeg_exe=ffmpeg_exe, workdir=inputs_dir, project_id=project_id,
-                )
-                if os.environ.get("NATODARK_IMAGE_MOTION", "1").strip().lower() not in (
-                    "0", "false", "no", "off",
-                ):
-                    plano_motion = item.get("motion_plan") or {}
-                    if not isinstance(plano_motion, dict):
-                        plano_motion = {}
-                    extra = _filtro_motion(
-                        width, height, duration, idx,
-                        plano_motion.get("efeito"),
-                        float(plano_motion.get("intensidade") or 1.0),
-                    )
-                    if extra:
-                        vf_filter += "," + extra
-                cmd = [
-                    ffmpeg_exe, "-y",
-                    "-loop", "1",
-                    "-framerate", "30",
-                    "-i", local_in_path,
-                    "-t", str(duration),
-                    "-vf", vf_filter,
-                    "-c:v", "libx264",
-                    "-pix_fmt", "yuv420p",
-                    local_norm_path
-                ]
-            else:
-                log_compile(project_id, f"Normalizando clipe de vídeo {idx+1} (Trim Start: {trim_start}s, Trim End: {trim_end}s)")
-                # Normalize video clip (trim, remove audio, adjust format)
-                vf_filter = _filtro_enquadramento(
-                    local_in_path, width, height,
-                    eh_video=True, trim_start=trim_start,
-                    duracao=(trim_end - trim_start) if trim_end > trim_start else duration,
-                    ffmpeg_exe=ffmpeg_exe, workdir=inputs_dir, project_id=project_id,
-                )
-
-                cmd = [ffmpeg_exe, "-y"]
-                if trim_start > 0:
-                    cmd.extend(["-ss", f"{trim_start:.2f}"])
-                if trim_end > trim_start:
-                    clip_dur = trim_end - trim_start
-                    cmd.extend(["-t", f"{clip_dur:.2f}"])
-                    
-                cmd.extend([
-                    "-i", local_in_path,
-                    "-vf", vf_filter,
-                    "-r", "30",
-                    "-an", # Strip audio from source clip
-                    "-c:v", "libx264",
-                    "-pix_fmt", "yuv420p",
-                    local_norm_path
-                ])
-                
-            # Execute normalization
-            log_compile(project_id, f"Executando normalização do clipe {idx+1}...")
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            if res.returncode != 0:
-                log_compile(project_id, f"Erro na normalização do clipe {idx+1}: {res.stderr}")
-                raise RuntimeError(f"Falha ao normalizar clipe {idx+1}")
-                
-            normalized_paths.append(local_norm_path)
-            duracao_normalizada = (
-                (trim_end - trim_start)
-                if item_type == "video" and trim_end > trim_start
-                else duration
-            )
-            # Todos os normalizados sao MP4 sem audio — o HyperFrames so os sequencia.
-            normalized_itens.append({
-                "path": local_norm_path,
-                "type": "video",
-                "duration": max(0.04, duracao_normalizada),
-            })
-
-        # 2. Concatenate normalized clips (HyperFrames e o engine preferido;
-        #    cai para o concat demuxer do ffmpeg se ele nao estiver disponivel).
-        concat_video_path = os.path.join(temp_dir, "concatenated.mp4")
         usou_hyperframes = False
+        concat_video_path = os.path.join(temp_dir, "concatenated.mp4")
+
         if engine_solicitada == "hyperframes":
+            for idx, item in enumerate(timeline):
+                item_type = item.get("type", "video")
+                storage_key = item.get("key")
+                duration = float(item.get("duration", 5.0))
+                trim_start = float(item.get("trim_start", 0.0))
+                trim_end = float(item.get("trim_end", 0.0))
+                local_ext = os.path.splitext(storage_key)[1] if storage_key else ".mp4"
+                if item_type == "image" and not local_ext:
+                    local_ext = ".png"
+                item_id = item.get("id", f"clip_{idx}")
+                local_in_path = os.path.join(inputs_dir, f"{item_id}{local_ext}")
+                log_compile(project_id, f"Preparando midia {idx+1}/{len(timeline)}: {storage_key}")
+                download_file(storage_key, local_in_path)
+                duracao_item = (
+                    (trim_end - trim_start)
+                    if item_type == "video" and trim_end > trim_start
+                    else duration
+                )
+                plano_motion = item.get("motion_plan") or {}
+                if not isinstance(plano_motion, dict):
+                    plano_motion = {}
+                normalized_itens.append({
+                    "path": local_in_path,
+                    "type": item_type,
+                    "duration": max(0.04, duracao_item),
+                    "trim_start": round(trim_start, 3) if item_type == "video" else 0.0,
+                    "efeito": str(plano_motion.get("efeito") or "zoom_in"),
+                    "intensidade": float(plano_motion.get("intensidade") or 1.0),
+                })
+            log_compile(
+                project_id,
+                f"HyperFrames direto: {len(normalized_itens)} clipes, sem re-encode por corte.",
+            )
             usou_hyperframes = _renderizar_hyperframes(
                 project_id, normalized_itens, temp_dir, concat_video_path, width, height
             )
+        else:
+            log_compile(project_id, "Normalizando clipes com ffmpeg...")
+        if not usou_hyperframes:
+            normalized_paths, normalized_itens = _normalizar_timeline_ffmpeg(
+                project_id, timeline, inputs_dir, normalized_dir, width, height, ffmpeg_exe
+            )
 
+        # 2. Concatenacao com ffmpeg somente no caminho classico/fallback.
         if not usou_hyperframes:
             log_compile(project_id, "Concatenando clipes da timeline com ffmpeg...")
             list_file_path = os.path.join(temp_dir, "list.txt")

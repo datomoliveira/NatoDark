@@ -1,0 +1,540 @@
+{
+  "origem": "cloudflare-pages-secrets",
+  "titulo": "NINGUÉM QUER QUE VOCÊ VEJA ISSO: A gafe histórica que decidiu Flamengo x Palmeiras em 2026!",
+  "thumbnail_text": "O ERRO SECRETO DO JOGO!",
+  "motor": "hyperframes",
+  "ritmo": "cortes rápidos, sem legendas",
+  "agentes": [
+    {
+      "servico": "revisao",
+      "agente": "Prof. Pattern Interrupt Gomes",
+      "provedor": "gemini",
+      "modelo": "gemini-3.5-flash-lite"
+    },
+    {
+      "servico": "titulos",
+      "agente": "Capitao Clickbait Pereira",
+      "provedor": "gemini",
+      "modelo": "gemini-3.5-flash-lite"
+    },
+    {
+      "servico": "hype",
+      "agente": "Dona Curiosidade AlmeidaTrend",
+      "provedor": "gemini",
+      "modelo": "gemini-3.5-flash-lite"
+    }
+  ],
+  "cortes": [
+    {
+      "i": 0,
+      "cortes": 2,
+      "fonte": "reedit_comemoracao",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 1,
+      "cortes": 2,
+      "fonte": "reedit_arrascaeta_01",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 2,
+      "cortes": 2,
+      "fonte": "reedit_lino_gol",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 3,
+      "cortes": 2,
+      "fonte": "reedit_titulo_02",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 4,
+      "cortes": 2,
+      "fonte": "yt_01_508e36",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 5,
+      "cortes": 2,
+      "fonte": "yt_05_28b6df",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 6,
+      "cortes": 2,
+      "fonte": "reedit_fla_jogada",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 7,
+      "cortes": 2,
+      "fonte": "reedit_melhores_06",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 8,
+      "cortes": 2,
+      "fonte": "reedit_arrascaeta_02",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 9,
+      "cortes": 2,
+      "fonte": "yt_00_8dcc81",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 10,
+      "cortes": 2,
+      "fonte": "yt_04_165485",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 11,
+      "cortes": 2,
+      "fonte": "reedit_melhores_01",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 12,
+      "cortes": 2,
+      "fonte": "reedit_melhores_02",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 13,
+      "cortes": 2,
+      "fonte": "reedit_lino_ge",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 14,
+      "cortes": 2,
+      "fonte": "reedit_melhores_05",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 15,
+      "cortes": 2,
+      "fonte": "yt_03_b70774",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 16,
+      "cortes": 2,
+      "fonte": "reedit_titulo_01",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 17,
+      "cortes": 2,
+      "fonte": "reedit_melhores_03",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 18,
+      "cortes": 2,
+      "fonte": "reedit_lino_globo",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 19,
+      "cortes": 2,
+      "fonte": "reedit_melhores_04",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 20,
+      "cortes": 2,
+      "fonte": "yt_02_a30472",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 21,
+      "cortes": 2,
+      "fonte": "reedit_comemoracao",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 22,
+      "cortes": 2,
+      "fonte": "reedit_arrascaeta_01",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 23,
+      "cortes": 2,
+      "fonte": "reedit_lino_gol",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 24,
+      "cortes": 2,
+      "fonte": "reedit_titulo_02",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 25,
+      "cortes": 2,
+      "fonte": "yt_01_508e36",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 26,
+      "cortes": 2,
+      "fonte": "yt_05_28b6df",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 27,
+      "cortes": 2,
+      "fonte": "reedit_fla_jogada",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 28,
+      "cortes": 2,
+      "fonte": "reedit_melhores_06",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 29,
+      "cortes": 2,
+      "fonte": "reedit_arrascaeta_02",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 30,
+      "cortes": 2,
+      "fonte": "yt_00_8dcc81",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 31,
+      "cortes": 2,
+      "fonte": "yt_04_165485",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 32,
+      "cortes": 2,
+      "fonte": "reedit_melhores_01",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 33,
+      "cortes": 2,
+      "fonte": "reedit_melhores_02",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 34,
+      "cortes": 2,
+      "fonte": "reedit_lino_ge",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 35,
+      "cortes": 2,
+      "fonte": "reedit_melhores_05",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 36,
+      "cortes": 2,
+      "fonte": "yt_03_b70774",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 37,
+      "cortes": 2,
+      "fonte": "reedit_titulo_01",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 38,
+      "cortes": 2,
+      "fonte": "reedit_melhores_03",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 39,
+      "cortes": 2,
+      "fonte": "reedit_lino_globo",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 40,
+      "cortes": 2,
+      "fonte": "reedit_melhores_04",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    },
+    {
+      "i": 41,
+      "cortes": 2,
+      "fonte": "yt_02_a30472",
+      "inicio": 0.1,
+      "efeito": "pan_left",
+      "intensidade": 1.0
+    },
+    {
+      "i": 42,
+      "cortes": 2,
+      "fonte": "reedit_comemoracao",
+      "inicio": 0.1,
+      "efeito": "pan_right",
+      "intensidade": 1.0
+    },
+    {
+      "i": 43,
+      "cortes": 2,
+      "fonte": "reedit_arrascaeta_01",
+      "inicio": 0.1,
+      "efeito": "tilt",
+      "intensidade": 1.0
+    },
+    {
+      "i": 44,
+      "cortes": 2,
+      "fonte": "reedit_lino_gol",
+      "inicio": 0.1,
+      "efeito": "zoom_in",
+      "intensidade": 1.0
+    }
+  ],
+  "fontes": [
+    {
+      "id": "reedit_comemoracao",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_comemoracao.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_comemoracao.mp4",
+      "dur": 22.0,
+      "descricao": "01.1 · IA · zoom_in"
+    },
+    {
+      "id": "reedit_melhores_01",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_01.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_01.mp4",
+      "dur": 22.0,
+      "descricao": "02.1 · IA · pan_left"
+    },
+    {
+      "id": "reedit_arrascaeta_01",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_arrascaeta_01.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_arrascaeta_01.mp4",
+      "dur": 22.0,
+      "descricao": "03.1 · IA · pan_right"
+    },
+    {
+      "id": "reedit_melhores_02",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_02.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_02.mp4",
+      "dur": 22.0,
+      "descricao": "04.1 · IA · tilt"
+    },
+    {
+      "id": "reedit_lino_gol",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_lino_gol.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_lino_gol.mp4",
+      "dur": 15.2,
+      "descricao": "05.1 · IA · zoom_in"
+    },
+    {
+      "id": "reedit_lino_ge",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_lino_ge.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_lino_ge.mp4",
+      "dur": 20.0,
+      "descricao": "06.1 · IA · pan_left"
+    },
+    {
+      "id": "reedit_titulo_02",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_titulo_02.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_titulo_02.mp4",
+      "dur": 22.0,
+      "descricao": "07.1 · IA · pan_right"
+    },
+    {
+      "id": "reedit_melhores_05",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_05.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_05.mp4",
+      "dur": 22.0,
+      "descricao": "08.1 · IA · tilt"
+    },
+    {
+      "id": "yt_01_508e36",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_01_508e36.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_01_508e36.mp4",
+      "dur": 8.37,
+      "descricao": "09.1 · IA · zoom_in"
+    },
+    {
+      "id": "yt_03_b70774",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_03_b70774.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_03_b70774.mp4",
+      "dur": 7.77,
+      "descricao": "10.1 · IA · pan_left"
+    },
+    {
+      "id": "yt_05_28b6df",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_05_28b6df.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_05_28b6df.mp4",
+      "dur": 7.23,
+      "descricao": "11.1 · IA · pan_right"
+    },
+    {
+      "id": "reedit_titulo_01",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_titulo_01.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_titulo_01.mp4",
+      "dur": 22.0,
+      "descricao": "12.1 · IA · tilt"
+    },
+    {
+      "id": "reedit_fla_jogada",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_fla_jogada.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_fla_jogada.mp4",
+      "dur": 22.0,
+      "descricao": "13.1 · IA · zoom_in"
+    },
+    {
+      "id": "reedit_melhores_03",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_03.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_03.mp4",
+      "dur": 22.0,
+      "descricao": "14.1 · IA · pan_left"
+    },
+    {
+      "id": "reedit_melhores_06",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_06.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_06.mp4",
+      "dur": 21.99,
+      "descricao": "15.1 · IA · pan_right"
+    },
+    {
+      "id": "reedit_lino_globo",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_lino_globo.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_lino_globo.mp4",
+      "dur": 20.0,
+      "descricao": "16.1 · IA · tilt"
+    },
+    {
+      "id": "reedit_arrascaeta_02",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_arrascaeta_02.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_arrascaeta_02.mp4",
+      "dur": 22.0,
+      "descricao": "17.1 · IA · zoom_in"
+    },
+    {
+      "id": "reedit_melhores_04",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_04.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/reedit_melhores_04.mp4",
+      "dur": 22.0,
+      "descricao": "18.1 · IA · pan_left"
+    },
+    {
+      "id": "yt_00_8dcc81",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_00_8dcc81.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_00_8dcc81.mp4",
+      "dur": 6.53,
+      "descricao": "19.1 · IA · pan_right"
+    },
+    {
+      "id": "yt_02_a30472",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_02_a30472.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_02_a30472.mp4",
+      "dur": 5.52,
+      "descricao": "20.1 · IA · tilt"
+    },
+    {
+      "id": "yt_04_165485",
+      "key": "projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_04_165485.mp4",
+      "url": "/api/storage/projects/065db37b-9932-4bd0-a67c-3d323efa857d/media/yt_04_165485.mp4",
+      "dur": 7.17,
+      "descricao": "21.1 · IA · zoom_in"
+    }
+  ],
+  "segmentos_previstos": 90,
+  "observacao": "A IA decidiu cortes, clipes e efeitos na Cloudflare; o PC monta a timeline e renderiza com HyperFrames (fallback ffmpeg)."
+}

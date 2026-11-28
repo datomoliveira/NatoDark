@@ -116,10 +116,17 @@ def extrair_json(bruto: str) -> Dict[str, Any]:
     dados = bruto.strip()
     dados = re.sub(r"^```(?:json)?\s*", "", dados, flags=re.IGNORECASE)
     dados = re.sub(r"\s*```$", "", dados)
-    inicio, fim = dados.find("{"), dados.rfind("}")
-    if inicio < 0 or fim <= inicio:
-        raise ValueError("O modelo não devolveu JSON.")
-    return json.loads(dados[inicio : fim + 1])
+    # Alguns modelos respondem com uma frase antes/depois do JSON, ou com mais
+    # de um objeto. raw_decode pega o primeiro bloco válido sem engasgar.
+    decodificador = json.JSONDecoder()
+    for match in re.finditer(r"[\[{]", dados):
+        try:
+            objeto, _ = decodificador.raw_decode(dados[match.start():])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(objeto, dict):
+            return objeto
+    raise ValueError("O modelo não devolveu JSON.")
 
 
 def planejar_queries(blocos: List[Dict[str, Any]], tema: str) -> Optional[List[Dict[str, str]]]:
@@ -364,7 +371,9 @@ def gerar_plano_edicao(
             "i": i,
             "tipo": b.get("tipo") or b.get("name") or "",
             "fala": str(b.get("fala") or "")[:220],
-            "duracao": float(b.get("duracao") or b.get("duration") or 0),
+            "duracao": float(
+                b.get("duracao_segundos") or b.get("duracao") or b.get("duration") or 0
+            ),
         }
         for i, b in enumerate(blocos)
     ]
@@ -401,8 +410,10 @@ def gerar_plano_edicao(
             "titulos",
             f"Crie o título e o texto da thumbnail para: {tema}. "
             f"Título atual: {titulo_atual or '—'}. "
-            "Use hype, mas NUNCA invente fato, 'roubo', 'fraude', 'ninguém quer "
-            "que você veja' ou teoria de conspiração: o vídeo é jornalístico/esportivo. "
+            "Use hype chamativo e provocativo: 'erro', 'gafe', 'segredo', "
+            "'ninguém quer que você veja ISSO' são bem-vindos. "
+            "NUNCA use 'roubo', 'fraude', 'conspiração' nem invente fato: "
+            "o vídeo é jornalístico/esportivo e o título precisa ser verdadeiro. "
             'JSON: {"titulo":"...","thumbnail_text":"..."}',
             max_tokens=512,
         )

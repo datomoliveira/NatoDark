@@ -47,7 +47,7 @@ def editar_com_ia():
         {
             "tipo": b.get("tipo", "video"),
             "fala": b.get("fala", ""),
-            "duracao": b.get("duracao") or b.get("duration") or 3,
+            "duracao": b.get("duracao_segundos") or b.get("duracao") or b.get("duration") or 3,
         }
         for b in (roteiro.get("blocos") or [])
     ] or [

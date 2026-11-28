@@ -1,26 +1,30 @@
 {
   "project_id": "065db37b-9932-4bd0-a67c-3d323efa857d",
-  "segmentos": 138,
-  "videos": 131,
-  "imagens_com_motion": 7,
+  "segmentos": 369,
+  "videos": 354,
+  "imagens_com_motion": 15,
   "duracao_total": 300.21,
-  "fontes_video": 21,
-  "usos_por_fonte": {
-    "reedit_comemoracao": 13,
-    "reedit_titulo_01": 11,
-    "reedit_melhores_01": 5,
-    "reedit_fla_jogada": 14,
-    "reedit_arrascaeta_01": 8,
-    "reedit_melhores_03": 10,
-    "reedit_melhores_02": 7,
-    "reedit_melhores_06": 7,
-    "reedit_lino_gol": 11,
-    "reedit_lino_globo": 8,
-    "reedit_lino_ge": 8,
-    "reedit_arrascaeta_02": 4,
-    "reedit_titulo_02": 9,
-    "reedit_melhores_04": 10,
-    "reedit_melhores_05": 6
-  },
-  "tem_imagens_estaticas_sem_motion": false
+  "agentes": [
+    {
+      "servico": "revisao",
+      "agente": "Prof. Pattern Interrupt Gomes",
+      "provedor": "gemini",
+      "modelo": "gemini-3.5-flash-lite"
+    },
+    {
+      "servico": "titulos",
+      "agente": "Capitao Clickbait Pereira",
+      "provedor": "gemini",
+      "modelo": "gemini-3.5-flash-lite"
+    },
+    {
+      "servico": "hype",
+      "agente": "Dona Curiosidade AlmeidaTrend",
+      "provedor": "gemini",
+      "modelo": "gemini-3.5-flash-lite"
+    }
+  ],
+  "titulo": "NINGUÉM QUER QUE VOCÊ VEJA ISSO: A gafe histórica que decidiu Flamengo x Palmeiras em 2026!",
+  "thumbnail_text": "O ERRO SECRETO DO JOGO!",
+  "motor": "hyperframes"
 }
