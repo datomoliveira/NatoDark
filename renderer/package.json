@@ -11,6 +11,7 @@
     "lint": "hyperframes lint"
   },
   "dependencies": {
+    "ffprobe-static": "^3.1.0",
     "hyperframes": "0.9.102"
   },
   "engines": {

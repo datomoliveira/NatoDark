@@ -160,14 +160,31 @@ def _filtro_enquadramento(
         return padrao
 
 
-def _filtro_motion(width: int, height: int, duracao: float, indice: int) -> str:
-    """Zoom/pan para stills: quebra a estática sem custo de ML extra."""
+def _filtro_motion(
+    width: int,
+    height: int,
+    duracao: float,
+    indice: int,
+    efeito: str | None = None,
+    intensidade: float = 1.0,
+) -> str:
+    """Zoom/pan para stills: quebra a estática sem custo de ML extra.
+
+    `efeito` vem do plano da IA dos Secrets ("zoom_in", "pan_left", ...).
+    """
     total = max(1.0, 30.0 * float(duracao))
-    zmax = 1.10 + 0.02 * (indice % 3)
+    modos = {"zoom_in": 0, "pan_left": 1, "pan_right": 2, "tilt": 3, "none": -1}
+    if efeito:
+        modo = modos.get(str(efeito).lower(), indice % 4)
+        if modo == -1:
+            return ""
+    else:
+        modo = indice % 4
+    forca = max(0.3, min(1.8, float(intensidade or 1.0)))
+    zmax = 1.0 + (0.10 + 0.02 * (indice % 3)) * forca
     z = f"1+({zmax:.3f}-1)*on/{total:.2f}"
     cx = "iw/2-(iw/zoom/2)"
     cy = "ih/2-(ih/zoom/2)"
-    modo = indice % 4
     if modo == 1:
         x, y = f"(iw-iw/zoom)*on/{total:.2f}", cy
     elif modo == 2:
@@ -246,13 +263,27 @@ def _renderizar_hyperframes(
                 if encontrado:
                     env["HYPERFRAMES_BROWSER_PATH"] = encontrado
                     break
-        # HyperFrames precisa de ffmpeg e ffprobe no PATH. O imageio-ffmpeg so
-        # traz o ffmpeg; NATODARK_HYPERFRAMES_BIN pode apontar para um dir com os dois.
+        # HyperFrames precisa de `ffmpeg` e `ffprobe` no PATH. O imageio-ffmpeg
+        # traz só o ffmpeg com nome sufixado; youtube_clips cria o symlink
+        # `ffmpeg`, e ffprobe-static (npm) fornece o ffprobe.
         bin_dir = os.environ.get("NATODARK_HYPERFRAMES_BIN", "").strip()
         if bin_dir:
             env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
-        elif not shutil.which("ffprobe"):
-            env["PATH"] = os.path.dirname(imageio_ffmpeg.get_ffmpeg_exe()) + os.pathsep + env.get("PATH", "")
+        try:
+            from youtube_clips import _ffmpeg_location
+
+            ffmpeg_dir = _ffmpeg_location()
+        except Exception:
+            ffmpeg_dir = os.path.dirname(imageio_ffmpeg.get_ffmpeg_exe())
+        env["PATH"] = ffmpeg_dir + os.pathsep + env.get("PATH", "")
+        ffprobe = os.path.join(
+            raiz, "renderer", "node_modules", "ffprobe-static", "bin", "linux", "x64", "ffprobe",
+        )
+        if os.path.isfile(ffprobe):
+            env["PATH"] = os.path.dirname(ffprobe) + os.pathsep + env.get("PATH", "")
+            env["HYPERFRAMES_FFPROBE_PATH"] = ffprobe
+        # HyperFrames aceita caminhos explícitos; é mais confiável que PATH.
+        env["HYPERFRAMES_FFMPEG_PATH"] = os.path.join(ffmpeg_dir, "ffmpeg")
 
         cmd = [
             cli, "render", projeto_hf, "--output", destino,
@@ -354,7 +385,16 @@ def compile_project_pipeline(project_id: str, engine: Optional[str] = None) -> s
                 if os.environ.get("NATODARK_IMAGE_MOTION", "1").strip().lower() not in (
                     "0", "false", "no", "off",
                 ):
-                    vf_filter += "," + _filtro_motion(width, height, duration, idx)
+                    plano_motion = item.get("motion_plan") or {}
+                    if not isinstance(plano_motion, dict):
+                        plano_motion = {}
+                    extra = _filtro_motion(
+                        width, height, duration, idx,
+                        plano_motion.get("efeito"),
+                        float(plano_motion.get("intensidade") or 1.0),
+                    )
+                    if extra:
+                        vf_filter += "," + extra
                 cmd = [
                     ffmpeg_exe, "-y",
                     "-loop", "1",

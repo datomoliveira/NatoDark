@@ -35,6 +35,14 @@ frontend/build/
 .env.test.local
 .env.production.local
 
+# Producao local: mantem scripts e JSONs de controle, ignora midia gerada
+producao/**/*.mp4
+producao/**/*.mp3
+producao/**/*.jpg
+producao/**/*.log
+producao/**/concat_audio.txt
+producao/**/__pycache__/
+
 # OS
 .DS_Store
 Thumbs.db

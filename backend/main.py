@@ -259,6 +259,14 @@ class AIPlanRequest(BaseModel):
     tom: str = "dark, dramático e direto"
     projeto_id: Optional[str] = None
 
+class AIEditarRequest(BaseModel):
+    projeto_id: str
+    tema: str = ""
+    titulo: str = ""
+    thumbnail_text: str = ""
+    motor: str = "hyperframes"
+    compilar: bool = False
+
 class AudioParameters(BaseModel):
     volume: float
     fade_in: float
@@ -691,6 +699,65 @@ def ai_plano(body: AIPlanRequest):
         except ValueError as err:
             raise HTTPException(status_code=404, detail=str(err))
     return plano
+
+@app.post("/api/ai/editar")
+def ai_editar(body: AIEditarRequest, background_tasks: BackgroundTasks):
+    """
+    As IAs dos Secrets decidem cortes, clipes e efeitos; o backend local aplica
+    o plano na timeline e, se pedido, dispara o render com HyperFrames.
+    """
+    import cloudflare_bridge
+
+    if not cloudflare_bridge.ativo():
+        raise HTTPException(status_code=400, detail="Ponte Cloudflare desligada.")
+    if body.motor not in RENDER_ENGINES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Engine invalida: {body.motor}. Use {', '.join(RENDER_ENGINES)}.",
+        )
+    try:
+        projeto = get_project(body.projeto_id)
+        if not projeto:
+            raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+        fontes = cloudflare_bridge.fontes_do_projeto(body.projeto_id)
+        roteiro_json = projeto.get("script_json") or {}
+        blocos = roteiro_json.get("blocos") or []
+        if not blocos:
+            # Usa a timeline como fonte de duração quando o roteiro JSON não tem blocos.
+            blocos = [
+                {
+                    "tipo": item.get("type", "video"),
+                    "fala": str(item.get("name") or ""),
+                    "duracao": item.get("duration", 3),
+                }
+                for item in (projeto.get("timeline") or [])
+            ]
+        tema = body.tema or roteiro_json.get("titulo") or projeto.get("name") or "NatoDark"
+        plano = cloudflare_bridge.gerar_plano_edicao(
+            tema,
+            blocos,
+            fontes,
+            titulo_atual=body.titulo or roteiro_json.get("titulo", ""),
+            thumbnail_atual=body.thumbnail_text or roteiro_json.get("thumbnail_text", ""),
+            motor=body.motor,
+        )
+        aplicado = cloudflare_bridge.aplicar_plano_no_projeto(body.projeto_id, plano)
+    except HTTPException:
+        raise
+    except (ValueError, RuntimeError) as err:
+        raise HTTPException(status_code=502, detail=str(err))
+    except Exception as err:
+        raise HTTPException(status_code=500, detail=f"Falha na edição via Cloudflare: {err}")
+
+    if body.compilar:
+        background_tasks.add_task(compile_project_pipeline, body.projeto_id, body.motor)
+    return {
+        "status": "sucesso",
+        "projeto_id": body.projeto_id,
+        "plano": plano,
+        "aplicado": aplicado,
+        "render_agendado": body.compilar,
+    }
 
 @app.get("/api/youtube/config")
 def youtube_config():

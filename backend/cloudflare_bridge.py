@@ -254,3 +254,335 @@ def salvar_plano_no_projeto(project_id: str, plano: Dict[str, Any]) -> Dict[str,
         "duracao_segundos": plano.get("duracao_total_segundos", 0),
         "provedor": plano.get("provedor", ""),
     }
+
+
+# ---------------------------------------------------------------------------
+# Direção de edição: as IAs dos Secrets decidem COMO cortar; o PC executa.
+# ---------------------------------------------------------------------------
+
+AGENTES = {
+    "roteiro": "Dr. Gancho da Silva Corte Seco",
+    "titulos": "Capitao Clickbait Pereira",
+    "hype": "Dona Curiosidade AlmeidaTrend",
+    "legendas": "Zé Legendinha Santos",
+    "revisao": "Prof. Pattern Interrupt Gomes",
+    "reserva": "Tio fallback Ribeiro",
+}
+
+
+def fontes_do_projeto(project_id: str) -> List[Dict[str, Any]]:
+    """Clipes de vídeo já presentes no projeto (timeline + storage local)."""
+    from database import get_project
+    from storage import LOCAL_STORAGE_DIR, generate_download_url
+    from compiler import get_media_duration
+
+    projeto = get_project(project_id)
+    if not projeto:
+        raise ValueError("Projeto não encontrado.")
+
+    vistos = set()
+    fontes: List[Dict[str, Any]] = []
+
+    def adicionar(key: str, descricao: str) -> None:
+        if not key or key in vistos or not key.lower().endswith(
+            (".mp4", ".mov", ".webm", ".mkv")
+        ):
+            return
+        local = os.path.join(LOCAL_STORAGE_DIR, key)
+        if not os.path.isfile(local):
+            return
+        dur = float(get_media_duration(local) or 0)
+        if dur < 0.8:
+            return
+        vistos.add(key)
+        fontes.append({
+            "id": os.path.splitext(os.path.basename(key))[0],
+            "key": key,
+            "url": generate_download_url(key),
+            "dur": round(dur, 2),
+            "descricao": descricao,
+        })
+
+    for item in projeto.get("timeline") or []:
+        if item.get("type") == "video" and item.get("key"):
+            adicionar(str(item["key"]), str(item.get("name") or ""))
+
+    media_dir = os.path.join(LOCAL_STORAGE_DIR, "projects", project_id, "media")
+    if os.path.isdir(media_dir):
+        for nome in sorted(os.listdir(media_dir)):
+            if nome.lower().endswith((".mp4", ".mov", ".webm", ".mkv")):
+                adicionar(
+                    f"projects/{project_id}/media/{nome}",
+                    nome,
+                )
+    return fontes
+
+
+def _chamar_agente(servico: str, prompt: str, max_tokens: int = 3072):
+    resposta = texto(
+        prompt,
+        system=(
+            f"Você é {AGENTES.get(servico, AGENTES['reserva'])}, consultor de edição "
+            "de um estúdio de vídeos dark para YouTube. Responda SOMENTE com JSON "
+            "válido, sem markdown e sem explicação fora do JSON."
+        ),
+        temperatura=0.6 if servico == "hype" else 0.35,
+        max_tokens=max_tokens,
+    )
+    return extrair_json(resposta["texto"]), resposta
+
+
+def _dividir(duracao: float, partes: int) -> List[float]:
+    partes = max(1, min(6, int(partes)))
+    base = round(float(duracao) / partes, 2)
+    vals = [base] * (partes - 1)
+    vals.append(round(float(duracao) - sum(vals), 2))
+    return [v for v in vals if v >= 0.3]
+
+
+def gerar_plano_edicao(
+    tema: str,
+    blocos: List[Dict[str, Any]],
+    fontes: List[Dict[str, Any]],
+    *,
+    titulo_atual: str = "",
+    thumbnail_atual: str = "",
+    motor: str = "hyperframes",
+) -> Dict[str, Any]:
+    """Três agentes da Cloudflare decidem ritmo, títulos e ganchos.
+
+    O resultado é um plano de edição (cortes por bloco, fonte, efeito e
+    intensidade) que o backend local converte em timeline e renderiza.
+    """
+    if not ativo():
+        raise RuntimeError("Ponte Cloudflare desligada (NATODARK_USE_CLOUDFLARE_AI=0).")
+    if not fontes:
+        raise ValueError("Nenhum clipe disponível no projeto para a IA editar.")
+
+    resumo_blocos = [
+        {
+            "i": i,
+            "tipo": b.get("tipo") or b.get("name") or "",
+            "fala": str(b.get("fala") or "")[:220],
+            "duracao": float(b.get("duracao") or b.get("duration") or 0),
+        }
+        for i, b in enumerate(blocos)
+    ]
+    resumo_fontes = [
+        {
+            "id": f["id"],
+            "dur": f.get("dur", 0),
+            "descricao": str(f.get("descricao") or "")[:90],
+        }
+        for f in fontes
+    ]
+
+    prompt_revisao = (
+        "Você é o diretor de edição. Escolha, para CADA bloco, quantos cortes "
+        "fazer e qual clipe usar. Priorize lances de futebol reais quando o texto "
+        "fala de gol, jogada, estádio ou campeão. Use 2 a 4 cortes por bloco; "
+        "blocos de cliffhanger/hook merecem mais cortes. "
+        "'inicio' é uma fração de 0 a 0.8 dentro do clipe. "
+        "'efeito' é um de: zoom_in, pan_left, pan_right, tilt, none. "
+        "'intensidade' vai de 0.7 a 1.4.\n\n"
+        f"Tema: {tema}\nFontes: {json.dumps(resumo_fontes, ensure_ascii=False)}\n"
+        f"Blocos: {json.dumps(resumo_blocos, ensure_ascii=False)}\n\n"
+        'JSON: {"ritmo":"...","cortes":[{"i":0,"cortes":3,"fonte":"id",'
+        '"inicio":0.2,"efeito":"zoom_in","intensidade":1.1}]}'
+    )
+
+    try:
+        dados_rev, resp_rev = _chamar_agente("revisao", prompt_revisao)
+    except Exception:
+        dados_rev, resp_rev = {}, {}
+
+    try:
+        dados_tit, resp_tit = _chamar_agente(
+            "titulos",
+            f"Crie o título e o texto da thumbnail para: {tema}. "
+            f"Título atual: {titulo_atual or '—'}. "
+            "Use hype, mas NUNCA invente fato, 'roubo', 'fraude', 'ninguém quer "
+            "que você veja' ou teoria de conspiração: o vídeo é jornalístico/esportivo. "
+            'JSON: {"titulo":"...","thumbnail_text":"..."}',
+            max_tokens=512,
+        )
+    except Exception:
+        dados_tit, resp_tit = {}, {}
+
+    try:
+        dados_hype, resp_hype = _chamar_agente(
+            "hype",
+            "Escolha o lance mais impactante para os 3 primeiros e os 2 últimos "
+            "blocos. Use apenas IDs de fontes da lista.\n"
+            f"Fontes: {json.dumps(resumo_fontes, ensure_ascii=False)}\n"
+            'JSON: {"destaques":[{"i":0,"fonte":"id","efeito":"zoom_in"}]}',
+            max_tokens=1024,
+        )
+    except Exception:
+        dados_hype, resp_hype = {}, {}
+
+    por_id = {str(f["id"]): f for f in fontes}
+    ids = list(por_id.keys())
+    cortes_ia = dados_rev.get("cortes") or []
+    cortes = []
+    for i, bloco in enumerate(resumo_blocos):
+        cfg = next(
+            (c for c in cortes_ia if int(c.get("i", -1)) == i),
+            {},
+        ) if isinstance(cortes_ia, list) else {}
+        if not isinstance(cfg, dict):
+            cfg = {}
+        dur = float(bloco.get("duracao") or 0)
+        n = int(cfg.get("cortes") or (2 if dur < 4.5 else 3 if dur < 8 else 4))
+        n = max(2, min(4, n))
+        fid = str(cfg.get("fonte") or "")
+        if fid not in por_id:
+            fid = ids[(i + len(cortes)) % len(ids)]
+        inicio = max(0.0, min(0.8, float(cfg.get("inicio") or 0.1)))
+        efeito = str(cfg.get("efeito") or ["zoom_in", "pan_left", "pan_right", "tilt"][i % 4])
+        intensidade = max(0.7, min(1.4, float(cfg.get("intensidade") or 1.0)))
+        cortes.append({
+            "i": i,
+            "cortes": n,
+            "fonte": fid,
+            "inicio": round(inicio, 2),
+            "efeito": efeito,
+            "intensidade": round(intensidade, 2),
+        })
+
+    for destaque in (dados_hype.get("destaques") or []):
+        if not isinstance(destaque, dict):
+            continue
+        try:
+            i = int(destaque.get("i", -1))
+        except (TypeError, ValueError):
+            continue
+        if i < 0 or i >= len(cortes) or not (i < 3 or i >= len(cortes) - 2):
+            continue
+        fid = str(destaque.get("fonte") or "")
+        if fid in por_id:
+            cortes[i]["fonte"] = fid
+        if destaque.get("efeito"):
+            cortes[i]["efeito"] = str(destaque["efeito"])
+
+    def agente_info(servico: str, resp: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "servico": servico,
+            "agente": AGENTES[servico],
+            "provedor": resp.get("provedor", ""),
+            "modelo": resp.get("modelo", ""),
+        }
+
+    return {
+        "origem": "cloudflare-pages-secrets",
+        "titulo": str(dados_tit.get("titulo") or titulo_atual or ""),
+        "thumbnail_text": str(dados_tit.get("thumbnail_text") or thumbnail_atual or ""),
+        "motor": motor,
+        "ritmo": str(dados_rev.get("ritmo") or "cortes rápidos, sem legendas"),
+        "agentes": [
+            agente_info("revisao", resp_rev),
+            agente_info("titulos", resp_tit),
+            agente_info("hype", resp_hype),
+        ],
+        "cortes": cortes,
+        "fontes": fontes,
+        "segmentos_previstos": sum(c["cortes"] for c in cortes),
+        "observacao": (
+            "A IA decidiu cortes, clipes e efeitos na Cloudflare; o PC monta a "
+            "timeline e renderiza com HyperFrames (fallback ffmpeg)."
+        ),
+    }
+
+
+def aplicar_plano_no_projeto(project_id: str, plano: Dict[str, Any]) -> Dict[str, Any]:
+    """Converte o plano da IA em timeline local, mantendo legendas desligadas."""
+    import uuid
+
+    from database import get_project, update_project_timeline, update_project_script_json
+    from storage import generate_download_url
+
+    projeto = get_project(project_id)
+    if not projeto:
+        raise ValueError("Projeto não encontrado.")
+    timeline = projeto.get("timeline") or []
+    if not timeline:
+        raise ValueError("Projeto sem timeline; gere a mídia antes de editar.")
+
+    por_id = {str(f.get("id")): f for f in (plano.get("fontes") or [])}
+    cortes = plano.get("cortes") or []
+    nova: List[Dict[str, Any]] = []
+    total = 0.0
+
+    for i, bloco in enumerate(timeline):
+        dur = float(bloco.get("duration") or 0)
+        cfg = cortes[i] if i < len(cortes) and isinstance(cortes[i], dict) else {}
+        partes = _dividir(dur, int(cfg.get("cortes") or 3))
+        if not partes:
+            partes = [dur]
+        efeito = str(cfg.get("efeito") or "zoom_in")
+        intensidade = float(cfg.get("intensidade") or 1.0)
+        inicio_frac = float(cfg.get("inicio") or 0.1)
+        fonte = por_id.get(str(cfg.get("fonte") or ""))
+
+        for j, pedaco in enumerate(partes):
+            item: Dict[str, Any] = {
+                "id": f"ia_{uuid.uuid4().hex[:10]}",
+                "name": f"{i + 1:02d}.{j + 1} · IA · {efeito}",
+                "duration": round(pedaco, 2),
+                "auto": True,
+                "ia": {
+                    "agente": AGENTES["revisao"],
+                    "efeito": efeito,
+                    "intensidade": intensidade,
+                    "fonte": str(cfg.get("fonte") or ""),
+                },
+            }
+            if fonte and fonte.get("key"):
+                fdur = float(fonte.get("dur") or 0)
+                max_start = max(0.0, fdur - pedaco - 0.05)
+                inicio = round(inicio_frac * max_start, 2)
+                item.update({
+                    "type": "video",
+                    "key": fonte["key"],
+                    "url": fonte.get("url") or generate_download_url(str(fonte["key"])),
+                    "trim_start": inicio,
+                    "trim_end": round(min(fdur, inicio + pedaco), 2),
+                })
+            elif bloco.get("key"):
+                item.update({
+                    "type": bloco.get("type", "image"),
+                    "key": bloco["key"],
+                    "url": bloco.get("url") or generate_download_url(str(bloco["key"])),
+                    "motion_plan": {"efeito": efeito, "intensidade": intensidade},
+                })
+            else:
+                continue
+            nova.append(item)
+            total += float(item["duration"])
+
+    update_project_timeline(project_id, nova)
+
+    roteiro = dict(projeto.get("script_json") or {})
+    roteiro.update({
+        "titulo": plano.get("titulo") or roteiro.get("titulo", ""),
+        "thumbnail_text": plano.get("thumbnail_text") or roteiro.get("thumbnail_text", ""),
+        "motor": plano.get("motor", "hyperframes"),
+        "ia_edicao": {
+            "origem": plano.get("origem", ""),
+            "agentes": plano.get("agentes", []),
+            "ritmo": plano.get("ritmo", ""),
+            "segmentos": len(nova),
+            "duracao_total": round(total, 2),
+        },
+    })
+    update_project_script_json(project_id, roteiro)
+
+    video_count = sum(1 for t in nova if t["type"] == "video")
+    return {
+        "status": "sucesso",
+        "segmentos": len(nova),
+        "videos": video_count,
+        "imagens_com_motion": len(nova) - video_count,
+        "duracao_total": round(total, 2),
+        "motor": plano.get("motor", "hyperframes"),
+    }
