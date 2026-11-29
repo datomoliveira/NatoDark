@@ -211,10 +211,10 @@ def status() -> Dict[str, Any]:
 
     return {
         "ferramentas": itens,
-        "render_engine": os.environ.get("RENDER_ENGINE", "ffmpeg").lower(),
+        "render_engine": os.environ.get("RENDER_ENGINE", "hyperframes").lower(),
         "cache_modelos": str(CACHE_DIR),
         "env_flags": {
-            "RENDER_ENGINE": os.environ.get("RENDER_ENGINE", "ffmpeg"),
+            "RENDER_ENGINE": os.environ.get("RENDER_ENGINE", "hyperframes"),
             "NATODARK_USE_WHISPERX": os.environ.get("NATODARK_USE_WHISPERX", "0"),
             "NATODARK_ENABLE_DEMUCS": os.environ.get("NATODARK_ENABLE_DEMUCS", "0"),
         },

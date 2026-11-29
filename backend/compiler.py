@@ -439,10 +439,10 @@ def compile_project_pipeline(project_id: str, engine: Optional[str] = None) -> s
     if not project:
         raise ValueError(f"Project {project_id} not found in database.")
 
-    engine_solicitada = (engine or os.environ.get("RENDER_ENGINE", "ffmpeg")).strip().lower()
+    engine_solicitada = (engine or os.environ.get("RENDER_ENGINE", "hyperframes")).strip().lower()
     if engine_solicitada not in ("ffmpeg", "hyperframes"):
-        log_compile(project_id, f"Engine '{engine_solicitada}' inválida; usando ffmpeg.")
-        engine_solicitada = "ffmpeg"
+        log_compile(project_id, f"Engine '{engine_solicitada}' inválida; usando HyperFrames.")
+        engine_solicitada = "hyperframes"
     log_compile(project_id, f"Engine de render selecionada: {engine_solicitada}.")
     
     # Create isolated temp folder for compilation

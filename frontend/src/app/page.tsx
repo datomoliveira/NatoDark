@@ -245,7 +245,7 @@ export default function NatoDarkStudio() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   
   // Engine de render usada nesta compilação (persistida no navegador).
-  const [renderEngine, setRenderEngine] = useState<"ffmpeg" | "hyperframes">("ffmpeg");
+  const [renderEngine, setRenderEngine] = useState<"ffmpeg" | "hyperframes">("hyperframes");
 
   // Compile Log states
   const [compileLogs, setCompileLogs] = useState("");

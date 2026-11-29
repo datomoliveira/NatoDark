@@ -2,6 +2,30 @@
 
 Guia único de configuração e operação. Tudo em pt-BR.
 
+## Regra de ouro da fábrica
+
+Todo projeto segue a mesma receita, independente do formato:
+
+| Formato | Resolução | Vídeo | Imagens com motion |
+|---|---|---|---|
+| standard | 1920x1080 | 80% da duração | 20% da duração |
+| shorts | 1080x1920 | 80% da duração | 20% da duração |
+| square | 1080x1080 | 80% da duração | 20% da duração |
+
+A regra fica em `backend/timeline_ratio.py` (`plano_proporcao` /
+`relatorio_formatos`) e é aplicada tanto na busca automática de mídia
+(`media_scout`) quanto na edição via IA (`cloudflare_bridge`). Uma still entra
+a cada 3 blocos, intercalada com os vídeos; a duração total não muda. A edição
+da IA **não divide** os pedaços da base: só troca a fonte e o efeito, com
+cooldown de 6 clipes entre repetições e 3 janelas de trim diferentes. Isso
+elimina o lance duplicado em sequência.
+
+**Motion em todos os clipes**: `renderer/generate.mjs` escreve `@keyframes` CSS
+para vídeos **e** imagens. O corte continua em `data-media-start` (sem re-encode
+por pedaço); o movimento é feito pelo HyperFrames no navegador. Nome de canal
+ou marca **nunca** entra em título, thumbnail, slide, prompt, metadata ou
+composição — a fábrica só produz o vídeo.
+
 ## Arquitetura (o que roda onde)
 
 ```
@@ -223,16 +247,20 @@ nuvem, que hoje não tem créditos nesta conta.
 2. **Gerar Roteiro** → `auto` escolhe o provedor disponível; hook, curiosidade
    distribuída, pattern interrupt, cliffhanger, loop e CTA. Regras de âncora e
    título incluídas no prompt.
-3. **Buscar e aplicar mídia** → uma cena por bloco. Cole as URLs do YouTube
-   (ou deixe a busca automática): YouTube → Unsplash → Openverse → Wikimedia →
-   slide local. PySceneDetect ajusta o fim do clipe a uma cena completa e YuNet
-   evita cortar o rosto no crop 9:16. Créditos em `credits.json`.
-4. **Enviar sua voz** na aba de áudio → **Sincronizar com minha voz**: o
+3. **Buscar e aplicar mídia** → cole as URLs do YouTube (ou deixe a busca
+   automática): YouTube → Unsplash → Openverse → Wikimedia → slide local.
+   PySceneDetect ajusta o fim do clipe a uma cena completa e YuNet evita cortar
+   o rosto no crop 9:16. A timeline já sai no padrão 80/20 com stills
+   intercalados. Créditos em `credits.json`.
+4. **Editar com IA** (opcional) → `POST /api/ai/editar` com o plano dos agentes
+   da Cloudflare. Os agentes escolhem ritmo, título/thumbnail e o efeito de
+   cada trecho; a base 80/20 e a anti-duplicação são preservadas.
+5. **Enviar sua voz** na aba de áudio → **Sincronizar com minha voz**: o
    faster-whisper gera SRT com timestamps reais, alinha os blocos e grava
    `subtitle_style.srt_key`. O compiler prefere esse SRT ao estimado por
    `sec_per_block`. Ativa automaticamente o modo "Queimar no Vídeo" se ele
    estivesse como "Nenhuma".
-5. **Salvar Alterações** → **Compilar** → download de `final.mp4`.
+6. **Salvar Alterações** → **Compilar** com **HyperFrames** → download de `final.mp4`. O ffmpeg entra só como fallback se faltar Chrome/ffprobe.
 
 Variáveis do Whisper: `WHISPER_MODEL=small`, `WHISPER_COMPUTE=int8`,
 `WHISPER_LANGUAGE=pt`. Modelo `small` já baixado e testado em CPU/int8. Áudio
@@ -288,12 +316,15 @@ A análise completa de viabilidade, licença, custo e hardware está em
 - `GET /api/tools` mostra o que está realmente instalado e se cada ferramenta
   é efetiva no canal monetizado.
 - **Ativas**: FFmpeg, PySceneDetect (cenas) e YuNet (crop com rosto).
-- **Engine de render**: seletor **FFmpeg / HyperFrames** na tela do projeto
-  (ao lado de **Compilar Vídeo**) define a engine por compilação e lembra a
-  escolha no navegador. Sem seleção, vale `RENDER_ENGINE=ffmpeg` (padrão) do
-  `.env`. Para usar o HyperFrames: `npm install --prefix renderer`; não é
-  preciso reiniciar o backend. Render local gratuito, Apache-2.0, sem watermark;
-  se faltar Chrome/ffprobe, o compiler volta para o ffmpeg sozinho.
+- **Engine de render**: **HyperFrames é a prioridade**. Seletor **FFmpeg /
+  HyperFrames** na tela do projeto (ao lado de **Compilar Vídeo**) define a
+  engine por compilação e lembra a escolha no navegador; sem seleção, vale
+  `RENDER_ENGINE=hyperframes` do `.env`. Para usar o HyperFrames:
+  `npm install --prefix renderer`; não é preciso reiniciar o backend. Render
+  local gratuito, Apache-2.0, sem watermark; se faltar Chrome/ffprobe, o
+  compiler volta para o ffmpeg sozinho. O gerador de composição anima vídeos
+  e imagens com `@keyframes` e usa `data-media-start` para o trim, sem
+  re-encode por pedaço.
 - **Opcionais pesadas** (`backend/requirements-ml.txt`): WhisperX, MediaPipe,
   BEN2, Depth Anything **Small**, CLAP e SAM 2 (este último exige GPU).
 - **Desligadas por licença**: Demucs (pesos sem licença clara) e Depth Anything
