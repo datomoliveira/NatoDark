@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import {
   Film,
   Image as ImageIcon,
@@ -1255,6 +1256,9 @@ export default function NatoDarkStudio() {
           >
             Cortador
           </button>
+          <Link href="/agentes" className="nd-nav-item">
+            Agentes
+          </Link>
         </nav>
 
         <div className="nd-topbar-end">
