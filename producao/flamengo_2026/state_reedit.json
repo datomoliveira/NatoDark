@@ -1,9 +1,12 @@
 {
   "project_id": "065db37b-9932-4bd0-a67c-3d323efa857d",
-  "segmentos": 369,
-  "videos": 354,
+  "segmentos": 136,
+  "videos": 121,
   "imagens_com_motion": 15,
   "duracao_total": 300.21,
+  "segundos_imagens": 60.05,
+  "percentual_imagens": 20.0,
+  "repeticoes_consecutivas": 0,
   "agentes": [
     {
       "servico": "revisao",

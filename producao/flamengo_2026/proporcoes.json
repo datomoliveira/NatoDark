@@ -1,0 +1,51 @@
+{
+  "regra": "80% de vídeo com cortes dinâmicos, 20% de imagens com motion",
+  "duracao_total": 300.21,
+  "formatos": {
+    "standard": {
+      "formato": "standard",
+      "resolucao": "1920x1080",
+      "largura": 1920,
+      "altura": 1080,
+      "pixels": 2073600,
+      "duracao_total": 300.21,
+      "percentual_video": 80,
+      "percentual_imagem": 20,
+      "segundos_video": 240.17,
+      "segundos_imagens": 60.04,
+      "quantidade_imagens": 15,
+      "duracao_media_imagem": 4.0,
+      "intervalo_blocos": 3
+    },
+    "shorts": {
+      "formato": "shorts",
+      "resolucao": "1080x1920",
+      "largura": 1080,
+      "altura": 1920,
+      "pixels": 2073600,
+      "duracao_total": 300.21,
+      "percentual_video": 80,
+      "percentual_imagem": 20,
+      "segundos_video": 240.17,
+      "segundos_imagens": 60.04,
+      "quantidade_imagens": 15,
+      "duracao_media_imagem": 4.0,
+      "intervalo_blocos": 3
+    },
+    "square": {
+      "formato": "square",
+      "resolucao": "1080x1080",
+      "largura": 1080,
+      "altura": 1080,
+      "pixels": 1166400,
+      "duracao_total": 300.21,
+      "percentual_video": 80,
+      "percentual_imagem": 20,
+      "segundos_video": 240.17,
+      "segundos_imagens": 60.04,
+      "quantidade_imagens": 15,
+      "duracao_media_imagem": 4.0,
+      "intervalo_blocos": 3
+    }
+  }
+}

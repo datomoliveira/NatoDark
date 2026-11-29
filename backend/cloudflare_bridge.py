@@ -512,8 +512,14 @@ def gerar_plano_edicao(
 
 
 def aplicar_plano_no_projeto(project_id: str, plano: Dict[str, Any]) -> Dict[str, Any]:
-    """Converte o plano da IA em timeline local, mantendo legendas desligadas."""
+    """Aplica a decisão da IA sem quebrar a proporção 80/20 nem repetir clipes.
+
+    A timeline-base já vem com 80% de vídeo e 20% de imagens. A IA escolhe a
+    fonte e o motion de cada trecho; não criamos novos pedaços (isso era o que
+    empilhava cortes e duplicava o mesmo lance).
+    """
     import uuid
+    from collections import Counter, deque
 
     from database import get_project, update_project_timeline, update_project_script_json
     from storage import generate_download_url
@@ -521,61 +527,129 @@ def aplicar_plano_no_projeto(project_id: str, plano: Dict[str, Any]) -> Dict[str
     projeto = get_project(project_id)
     if not projeto:
         raise ValueError("Projeto não encontrado.")
-    timeline = projeto.get("timeline") or []
-    if not timeline:
+    base = projeto.get("timeline") or []
+    if not base:
         raise ValueError("Projeto sem timeline; gere a mídia antes de editar.")
 
     por_id = {str(f.get("id")): f for f in (plano.get("fontes") or [])}
-    cortes = plano.get("cortes") or []
-    nova: List[Dict[str, Any]] = []
-    total = 0.0
-
-    for i, bloco in enumerate(timeline):
-        dur = float(bloco.get("duration") or 0)
-        cfg = cortes[i] if i < len(cortes) and isinstance(cortes[i], dict) else {}
-        partes = _dividir(dur, int(cfg.get("cortes") or 3))
-        if not partes:
-            partes = [dur]
-        efeito = str(cfg.get("efeito") or "zoom_in")
-        intensidade = float(cfg.get("intensidade") or 1.0)
-        inicio_frac = float(cfg.get("inicio") or 0.1)
-        fonte = por_id.get(str(cfg.get("fonte") or ""))
-
-        for j, pedaco in enumerate(partes):
-            item: Dict[str, Any] = {
-                "id": f"ia_{uuid.uuid4().hex[:10]}",
-                "name": f"{i + 1:02d}.{j + 1} · IA · {efeito}",
-                "duration": round(pedaco, 2),
-                "auto": True,
-                "ia": {
-                    "agente": AGENTES["revisao"],
-                    "efeito": efeito,
-                    "intensidade": intensidade,
-                    "fonte": str(cfg.get("fonte") or ""),
-                },
-            }
-            if fonte and fonte.get("key"):
-                fdur = float(fonte.get("dur") or 0)
-                max_start = max(0.0, fdur - pedaco - 0.05)
-                inicio = round(inicio_frac * max_start, 2)
-                item.update({
-                    "type": "video",
-                    "key": fonte["key"],
-                    "url": fonte.get("url") or generate_download_url(str(fonte["key"])),
-                    "trim_start": inicio,
-                    "trim_end": round(min(fdur, inicio + pedaco), 2),
-                })
-            elif bloco.get("key"):
-                item.update({
-                    "type": bloco.get("type", "image"),
+    fontes = [f for f in por_id.values() if f.get("key")]
+    fontes.sort(key=lambda f: str(f.get("id")))
+    if not fontes:
+        # Fallback: usa as próprias chaves da timeline-base.
+        vistos = set()
+        for bloco in base:
+            if bloco.get("type") == "video" and bloco.get("key") and bloco["key"] not in vistos:
+                vistos.add(bloco["key"])
+                fontes.append({
+                    "id": str(bloco.get("key")).split("/")[-1].rsplit(".", 1)[0],
                     "key": bloco["key"],
                     "url": bloco.get("url") or generate_download_url(str(bloco["key"])),
-                    "motion_plan": {"efeito": efeito, "intensidade": intensidade},
+                    "dur": float(bloco.get("trim_end") or bloco.get("duration") or 4),
                 })
-            else:
+        fontes.sort(key=lambda f: str(f.get("id")))
+    if not fontes:
+        raise ValueError("Nenhuma fonte de vídeo disponível para editar.")
+
+    cortes = plano.get("cortes") or []
+    ponteiro = 0
+    recentes: deque[str] = deque(maxlen=6)
+    uso: Counter[str] = Counter()
+    offsets: Counter[str] = Counter()
+    nova: List[Dict[str, Any]] = []
+    total = 0.0
+    janelas = (0.06, 0.38, 0.68)
+
+    for i, bloco in enumerate(base):
+        dur = round(float(bloco.get("duration") or 0), 2)
+        if dur <= 0:
+            continue
+        cfg = cortes[i % len(cortes)] if cortes and isinstance(cortes[i % len(cortes)], dict) else {}
+        efeito = str(cfg.get("efeito") or "zoom_in")
+        try:
+            intensidade = max(0.7, min(1.4, float(cfg.get("intensidade") or 1.0)))
+        except (TypeError, ValueError):
+            intensidade = 1.0
+
+        # Imagens continuam imagens: é isso que garante os 20% de stills motion.
+        if bloco.get("type") == "image":
+            if not bloco.get("key"):
                 continue
+            item = dict(bloco)
+            item["duration"] = dur
+            item["trim_start"] = 0.0
+            item["motion_plan"] = {
+                "efeito": efeito,
+                "intensidade": round(min(1.5, intensidade + 0.2), 2),
+            }
+            item["ia"] = {
+                "agente": AGENTES["revisao"],
+                "efeito": efeito,
+                "fonte": "imagem",
+            }
+            item["auto"] = True
             nova.append(item)
-            total += float(item["duration"])
+            total += dur
+            continue
+
+        preferido = por_id.get(str(cfg.get("fonte") or ""))
+        if preferido and not preferido.get("key"):
+            preferido = None
+        candidato = None
+        if (
+            preferido
+            and str(preferido.get("id")) not in recentes
+            and float(preferido.get("dur") or 0) >= dur + 0.1
+        ):
+            candidato = preferido
+            ponteiro = (ponteiro + 1) % len(fontes)
+        else:
+            for tentativa in range(len(fontes) * 2):
+                cand = fontes[(ponteiro + tentativa) % len(fontes)]
+                if str(cand.get("id")) in recentes and tentativa < len(fontes):
+                    continue
+                if float(cand.get("dur") or 0) < dur + 0.1 and tentativa < len(fontes):
+                    continue
+                ponteiro = (ponteiro + tentativa + 1) % len(fontes)
+                candidato = cand
+                break
+            if candidato is None:
+                candidato = fontes[ponteiro % len(fontes)]
+                ponteiro = (ponteiro + 1) % len(fontes)
+
+        recentes.append(str(candidato.get("id")))
+        uso[str(candidato.get("id"))] += 1
+        fdur = float(candidato.get("dur") or 0)
+        max_start = max(0.0, fdur - dur - 0.05)
+        janela = offsets[str(candidato.get("id"))] % 3
+        offsets[str(candidato.get("id"))] += 1
+        if candidato is preferido:
+            try:
+                fracao = max(0.0, min(0.8, float(cfg.get("inicio") or 0.1)))
+            except (TypeError, ValueError):
+                fracao = janelas[janela]
+        else:
+            fracao = janelas[janela]
+        inicio = round(min(max_start, fracao * max_start), 2)
+        key = str(candidato["key"])
+        nova.append({
+            "id": f"ia_{uuid.uuid4().hex[:10]}",
+            "name": f"{i + 1:02d} · IA · {candidato.get('id')}",
+            "type": "video",
+            "key": key,
+            "url": candidato.get("url") or generate_download_url(key),
+            "duration": dur,
+            "trim_start": inicio,
+            "trim_end": round(min(fdur, inicio + dur), 2),
+            "motion_plan": {"efeito": efeito, "intensidade": intensidade},
+            "ia": {
+                "agente": AGENTES["revisao"],
+                "efeito": efeito,
+                "intensidade": intensidade,
+                "fonte": str(candidato.get("id")),
+            },
+            "auto": True,
+        })
+        total += dur
 
     update_project_timeline(project_id, nova)
 
@@ -584,22 +658,41 @@ def aplicar_plano_no_projeto(project_id: str, plano: Dict[str, Any]) -> Dict[str
         "titulo": plano.get("titulo") or roteiro.get("titulo", ""),
         "thumbnail_text": plano.get("thumbnail_text") or roteiro.get("thumbnail_text", ""),
         "motor": plano.get("motor", "hyperframes"),
+        "subtitle_mode": "none",
         "ia_edicao": {
             "origem": plano.get("origem", ""),
             "agentes": plano.get("agentes", []),
             "ritmo": plano.get("ritmo", ""),
             "segmentos": len(nova),
+            "videos": sum(1 for t in nova if t["type"] == "video"),
+            "imagens_com_motion": sum(1 for t in nova if t["type"] == "image"),
+            "segundos_imagens": round(
+                sum(float(t.get("duration") or 0) for t in nova if t["type"] == "image"), 2
+            ),
+            "percentual_imagens": round(
+                sum(float(t.get("duration") or 0) for t in nova if t["type"] == "image") / total * 100, 1
+            ) if total else 0,
             "duracao_total": round(total, 2),
+            "repeticoes_consecutivas": sum(
+                1 for a, b in zip(nova, nova[1:])
+                if a["type"] == b["type"] == "video" and a["key"] == b["key"]
+            ),
         },
     })
     update_project_script_json(project_id, roteiro)
 
     video_count = sum(1 for t in nova if t["type"] == "video")
+    image_count = len(nova) - video_count
+    segundos_imagens = sum(
+        float(t.get("duration") or 0) for t in nova if t["type"] == "image"
+    )
     return {
         "status": "sucesso",
         "segmentos": len(nova),
         "videos": video_count,
-        "imagens_com_motion": len(nova) - video_count,
+        "imagens_com_motion": image_count,
+        "segundos_imagens": round(segundos_imagens, 2),
+        "percentual_imagens": round(segundos_imagens / total * 100, 1) if total else 0,
         "duracao_total": round(total, 2),
         "motor": plano.get("motor", "hyperframes"),
     }

@@ -732,7 +732,7 @@ def ai_editar(body: AIEditarRequest, background_tasks: BackgroundTasks):
                 }
                 for item in (projeto.get("timeline") or [])
             ]
-        tema = body.tema or roteiro_json.get("titulo") or projeto.get("name") or "NatoDark"
+        tema = body.tema or roteiro_json.get("titulo") or projeto.get("name") or "Vídeo"
         plano = cloudflare_bridge.gerar_plano_edicao(
             tema,
             blocos,

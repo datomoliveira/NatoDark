@@ -31,10 +31,11 @@ from compiler import get_media_duration
 from database import update_project_timeline
 import youtube_clips
 from storage import LOCAL_STORAGE_DIR, generate_download_url, upload_file
+from timeline_ratio import plano_proporcao
 
 TIMEOUT = (10, 25)
 MAX_BYTES = 90 * 1024 * 1024
-HEADERS = {"User-Agent": "NatoDarkStudio/1.0 (auto media sourcing)"}
+HEADERS = {"User-Agent": "VideoFactory/1.0 (auto media sourcing)"}
 
 STOPWORDS = {
     "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas", "um", "uma",
@@ -466,7 +467,7 @@ def _gerar_slide(tema: str, falas: str, indice: int, destino: str) -> None:
     draw.ellipse([w - 420, 220, w + 160, 800], outline=tom, width=18)
     draw.ellipse([-160, h - 780, 420, h - 200], outline=(60, 60, 70), width=12)
     draw.text((80, 100), _limpar_texto(tema)[:46], fill=(230, 230, 235))
-    draw.text((80, h - 130), f"NATODARK  /  {indice + 1:02d}", fill=(120, 120, 130))
+    draw.text((80, h - 130), f"{indice + 1:02d}", fill=(120, 120, 130))
     img.save(destino, "JPEG", quality=88)
 
 
@@ -480,6 +481,85 @@ def _blocos_do_roteiro(roteiro_json: Dict[str, Any], script_texto: str) -> List[
         {"tipo": "giro", "fala": linha, "sugestao_visual": "", "duracao_segundos": sec}
         for linha in linhas
     ]
+
+
+def _aplicar_proporcao_imagens(
+    project_id: str,
+    timeline: List[Dict[str, Any]],
+    tema_busca: str,
+    temp_dir: str,
+    creditos: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Garante a regra da fábrica: 80% vídeo, 20% imagem intercalada.
+
+    Quando a busca trouxe poucas imagens, retira 25% da duração de alguns
+    vídeos (25% de 80% = 20% do total) e insere stills locais com motion.
+    A duração total do projeto não muda.
+    """
+    if not timeline:
+        return timeline
+    total = sum(float(t.get("duration") or 0) for t in timeline)
+    plano = plano_proporcao(total, "standard", len(timeline), 3)
+    alvo = float(plano["segundos_imagens"])
+    atual = sum(
+        float(t.get("duration") or 0) for t in timeline if t.get("type") == "image"
+    )
+    if atual >= alvo * 0.95:
+        return timeline
+
+    falta = round(alvo - atual, 2)
+    insercoes: Dict[int, Dict[str, Any]] = {}
+    efeitos = ("zoom_in", "pan_left", "zoom_in", "pan_right", "tilt")
+    for indice, item in enumerate(timeline):
+        if falta <= 0.5:
+            break
+        if item.get("type") != "video":
+            continue
+        dur = float(item.get("duration") or 0)
+        retirado = min(falta, round(dur * 0.25, 2))
+        if retirado < 0.5:
+            continue
+        item["duration"] = round(dur - retirado, 2)
+        if item.get("trim_end"):
+            item["trim_end"] = round(float(item.get("trim_start") or 0) + item["duration"], 2)
+        falta = round(falta - retirado, 2)
+
+        nome = f"still_{indice:02d}_{uuid.uuid4().hex[:6]}.jpg"
+        local = os.path.join(temp_dir, nome)
+        _gerar_slide(tema_busca, str(item.get("name") or ""), indice, local)
+        chave = f"projects/{project_id}/media/{nome}"
+        upload_file(local, chave)
+        insercoes[indice] = {
+            "id": f"still_{uuid.uuid4().hex[:10]}",
+            "type": "image",
+            "key": chave,
+            "url": generate_download_url(chave),
+            "name": f"{indice + 1:02d} · still com motion",
+            "duration": retirado,
+            "trim_start": 0.0,
+            "motion_plan": {
+                "efeito": efeitos[indice % len(efeitos)],
+                "intensidade": 1.1,
+            },
+            "auto": True,
+        }
+        creditos.append({
+            "bloco": indice + 1,
+            "tipo": "image",
+            "fonte": "Slide local",
+            "autor": "Gerado localmente",
+            "licenca": "Gerado localmente",
+            "pagina": "",
+        })
+
+    if not insercoes:
+        return timeline
+    resultado: List[Dict[str, Any]] = []
+    for indice, item in enumerate(timeline):
+        resultado.append(item)
+        if indice in insercoes:
+            resultado.append(insercoes[indice])
+    return resultado
 
 
 def build_auto_timeline(
@@ -595,7 +675,7 @@ def build_auto_timeline(
             encontrado = {
                 "url": "",
                 "pagina": "",
-                "autor": "NatoDark",
+                "autor": "Gerado localmente",
                 "licenca": "Gerado localmente",
                 "fonte": "Slide local",
             }
@@ -658,6 +738,9 @@ def build_auto_timeline(
             }
         )
 
+    timeline = _aplicar_proporcao_imagens(
+        project_id, timeline, tema_busca, temp_dir, creditos
+    )
     update_project_timeline(project_id, timeline)
 
     creditos_dir = os.path.join(LOCAL_STORAGE_DIR, "projects", project_id, "media")

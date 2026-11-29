@@ -169,7 +169,7 @@ def _normalizar(
 
     duracao_total = round(sum(b["duracao_segundos"] for b in blocos), 2)
     sec_por_bloco = round(duracao_total / len(blocos), 2)
-    titulo = str(dados.get("titulo", "")).strip() or "Roteiro NatoDark"
+    titulo = str(dados.get("titulo", "")).strip() or "Roteiro"
     thumbnail = str(dados.get("thumbnail_text", "")).strip()
 
     roteiro_json = {

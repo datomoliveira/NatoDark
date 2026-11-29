@@ -66,16 +66,16 @@ for (const [indice, item] of itens.entries()) {
     duration: duracao,
     trim: Math.max(0, Number(item.trim_start) || 0),
   });
-  if (eImagem) {
-    const [de, para] = keyframesMotion(item.efeito, item.intensidade);
-    const nomeAnim = `hf_motion_${indice}`;
-    animacoes.push(
-      `#clip-${indice} { animation: ${nomeAnim} ${duracao.toFixed(3)}s linear both; }`,
-    );
-    animacoes.push(
-      `@keyframes ${nomeAnim} { from { transform: ${de}; } to { transform: ${para}; } }`,
-    );
-  }
+  // Motion em TODOS os clipes: vídeos também ganham zoom/pan/tilt no CSS.
+  // O trim continua em data-media-start; a animação só move o elemento.
+  const [de, para] = keyframesMotion(item.efeito, item.intensidade);
+  const nomeAnim = `hf_motion_${indice}`;
+  animacoes.push(
+    `#clip-${indice} { animation: ${nomeAnim} ${duracao.toFixed(3)}s linear both; will-change: transform; }`,
+  );
+  animacoes.push(
+    `@keyframes ${nomeAnim} { from { transform: ${de}; } to { transform: ${para}; } }`,
+  );
   relogio += duracao;
 }
 
@@ -106,7 +106,7 @@ const html = `<!doctype html>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: ${width}px; height: ${height}px; overflow: hidden; background: #000; }
       #root { position: relative; width: 100%; height: 100%; background: #000; }
-      #root .clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      #root .clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: center center; }
       #root video { background: #000; }
 ${cssAnimacoes}    </style>
   </head>
