@@ -101,7 +101,7 @@ const html = `<!doctype html>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=${width}, height=${height}" />
-    <title>NatoDark · HyperFrames</title>
+    <title>Composição</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: ${width}px; height: ${height}px; overflow: hidden; background: #000; }
@@ -111,11 +111,11 @@ const html = `<!doctype html>
 ${cssAnimacoes}    </style>
   </head>
   <body>
-    <div id="root" data-composition-id="natodark" data-start="0" data-duration="${duracao_total.toFixed(3)}"
+    <div id="root" data-composition-id="composition" data-start="0" data-duration="${duracao_total.toFixed(3)}"
          data-fps="${fps}" data-width="${width}" data-height="${height}">
 ${marcas}
     </div>
-    <script>window.__timelines = window.__timelines || {}; window.__timelines["natodark"] = { seek() {} };</script>
+    <script>window.__timelines = window.__timelines || {}; window.__timelines["composition"] = { seek() {} };</script>
   </body>
 </html>
 `;
@@ -136,7 +136,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(destino, "package.json"),
-  JSON.stringify({ name: "natodark-render", private: true, type: "module" }, null, 2) + "\n",
+  JSON.stringify({ name: "render-local", private: true, type: "module" }, null, 2) + "\n",
   "utf8",
 );
 

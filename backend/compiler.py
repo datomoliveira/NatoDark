@@ -223,6 +223,12 @@ def _renderizar_hyperframes(
             return False
 
         projeto_hf = os.path.join(temp_dir, "hyperframes")
+        # Uma compilação abortada pode deixar lixo (ou ate um arquivo) no caminho.
+        # Recomeça limpo para o CLI nunca ver "Not a directory".
+        if os.path.isfile(projeto_hf):
+            os.remove(projeto_hf)
+        if os.path.isdir(projeto_hf):
+            shutil.rmtree(projeto_hf, ignore_errors=True)
         os.makedirs(projeto_hf, exist_ok=True)
         spec_path = os.path.join(projeto_hf, "spec.json")
         with open(spec_path, "w", encoding="utf-8") as fh:
@@ -252,6 +258,9 @@ def _renderizar_hyperframes(
         )
         if res.returncode != 0:
             log_compile(project_id, f"HyperFrames: falha ao gerar composicao: {res.stderr}")
+            return False
+        if not (os.path.isdir(projeto_hf) and os.path.isfile(os.path.join(projeto_hf, "index.html"))):
+            log_compile(project_id, "HyperFrames: projeto gerado ficou incompleto; usando ffmpeg.")
             return False
 
         env = os.environ.copy()
@@ -320,6 +329,7 @@ def _normalizar_timeline_ffmpeg(
 
     Usado pelo engine ffmpeg e como fallback se o HyperFrames falhar.
     """
+    os.makedirs(normalized_dir, exist_ok=True)
     normalized_paths: List[str] = []
     normalized_itens: List[dict] = []
     for idx, item in enumerate(timeline):

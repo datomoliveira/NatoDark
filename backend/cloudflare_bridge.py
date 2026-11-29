@@ -414,6 +414,8 @@ def gerar_plano_edicao(
             "'ninguém quer que você veja ISSO' são bem-vindos. "
             "NUNCA use 'roubo', 'fraude', 'conspiração' nem invente fato: "
             "o vídeo é jornalístico/esportivo e o título precisa ser verdadeiro. "
+            "NUNCA cite marca, estúdio ou nome de canal (ex.: 'NatoDark') no título "
+            "nem na thumbnail: a entrega é apenas o conteúdo do vídeo. "
             'JSON: {"titulo":"...","thumbnail_text":"..."}',
             max_tokens=512,
         )
@@ -484,10 +486,14 @@ def gerar_plano_edicao(
             "modelo": resp.get("modelo", ""),
         }
 
+    def sem_marca(texto: str) -> str:
+        # A fábrica não é a marca do canal: nunca vaza na entrega.
+        return re.sub(r"\b(nato\s*-?\s*dark)\b", "", str(texto or ""), flags=re.IGNORECASE).strip()
+
     return {
         "origem": "cloudflare-pages-secrets",
-        "titulo": str(dados_tit.get("titulo") or titulo_atual or ""),
-        "thumbnail_text": str(dados_tit.get("thumbnail_text") or thumbnail_atual or ""),
+        "titulo": sem_marca(dados_tit.get("titulo") or titulo_atual or ""),
+        "thumbnail_text": sem_marca(dados_tit.get("thumbnail_text") or thumbnail_atual or ""),
         "motor": motor,
         "ritmo": str(dados_rev.get("ritmo") or "cortes rápidos, sem legendas"),
         "agentes": [
