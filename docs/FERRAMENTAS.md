@@ -13,7 +13,7 @@ Status em tempo real: `GET http://127.0.0.1:8000/api/tools`.
 | **FFmpeg** (imageio-ffmpeg) | ✅ essencial | LGPL/GPL no binário | grátis | CPU | **ativo** — corta, normaliza, mixa e gera o MP4 |
 | **PySceneDetect** | ✅ viável e leve | BSD-3-Clause | grátis | CPU | **ativo** — ligado ao `/media/auto` (clipes do YouTube) |
 | **YuNet** (OpenCV Zoo) | ✅ viável e leve | Apache-2.0/MIT | grátis | CPU | **ativo** — crop com rosto no terço superior |
-| **HyperFrames** | ✅ renderizador preferido | Apache-2.0 | grátis (local, sem watermark) | CPU + Chrome + ffmpeg/ffprobe | **implementado**, padrão (`RENDER_ENGINE=hyperframes`), fallback ffmpeg |
+| **HyperFrames** | ✅ renderizador opcional | Apache-2.0 | grátis (local, sem watermark) | CPU + Chrome + ffmpeg/ffprobe | **implementado**, opcional (`RENDER_ENGINE=hyperframes`); padrão ffmpeg por velocidade |
 | **WhisperX** | ⚙️ opcional | BSD-2-Clause | grátis | CPU lenta / GPU recomendada | adaptador pronto, desligado (`NATODARK_USE_WHISPERX=1`) |
 | **MediaPipe** | ⚙️ opcional | Apache-2.0 | grátis | CPU | adaptador de face mesh/pose, lazy |
 | **BEN2** | ⚙️ opcional | MIT (modelo Base) | grátis | GPU recomendada (~363 MB) | adaptador de recorte de fundo, lazy |
@@ -59,7 +59,7 @@ Como ativar:
 
 ```bash
 npm install --prefix renderer
-# RENDER_ENGINE=hyperframes no backend/.env
+# RENDER_ENGINE=ffmpeg no backend/.env (padrão; hyperframes opcional)
 ```
 
 Requisitos do render HyperFrames: Node >= 22, Chrome e `ffmpeg` + `ffprobe` no PATH.

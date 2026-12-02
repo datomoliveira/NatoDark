@@ -246,7 +246,7 @@ export default function NatoDarkStudio() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   
   // Engine de render usada nesta compilação (persistida no navegador).
-  const [renderEngine, setRenderEngine] = useState<"ffmpeg" | "hyperframes">("hyperframes");
+  const [renderEngine, setRenderEngine] = useState<"ffmpeg" | "hyperframes">("ffmpeg");
 
   // Compile Log states
   const [compileLogs, setCompileLogs] = useState("");
@@ -313,10 +313,11 @@ export default function NatoDarkStudio() {
     fetchClipsBank();
   }, []);
 
-  // Restaura a engine escolhida na ultima sessao.
+  // Restaura a engine escolhida na ultima sessao; padrão agora é ffmpeg.
   useEffect(() => {
     const saved = window.localStorage.getItem("natodark.renderEngine");
     if (saved === "ffmpeg" || saved === "hyperframes") setRenderEngine(saved);
+    else setRenderEngine("ffmpeg");
   }, []);
 
   // Polling for compilation status

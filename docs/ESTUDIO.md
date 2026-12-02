@@ -319,7 +319,7 @@ A análise completa de viabilidade, licença, custo e hardware está em
 - **Engine de render**: **HyperFrames é a prioridade**. Seletor **FFmpeg /
   HyperFrames** na tela do projeto (ao lado de **Compilar Vídeo**) define a
   engine por compilação e lembra a escolha no navegador; sem seleção, vale
-  `RENDER_ENGINE=hyperframes` do `.env`. Para usar o HyperFrames:
+  `RENDER_ENGINE=ffmpeg (padrão; hyperframes opcional)` do `.env`. Para usar o HyperFrames:
   `npm install --prefix renderer`; não é preciso reiniciar o backend. Render
   local gratuito, Apache-2.0, sem watermark; se faltar Chrome/ffprobe, o
   compiler volta para o ffmpeg sozinho. O gerador de composição anima vídeos
