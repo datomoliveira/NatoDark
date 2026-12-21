@@ -18,7 +18,7 @@ import {
 import { SYSTEM_PROMPT, montarPrompt, extrairJson, normalizar } from "./prompt";
 
 const DEFAULT_PUBLICO = "brasileiros que consomem conteúdo dark/dramático no YouTube";
-const DEFAULT_TOM = "dark, dramático e direto";
+const DEFAULT_TOM = "humano, narrativo, conversacional e direto";
 
 function cors(env: Env): Record<string, string> {
   return {

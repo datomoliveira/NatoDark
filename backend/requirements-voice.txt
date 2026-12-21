@@ -1,0 +1,21 @@
+# OPCIONAL — clonagem de voz local (NÃO instale por padrão).
+#
+# Instale só se você quiser "Clonar minha voz" e aceitar os termos dos pesos
+# XTTS-v2 (CPML). Em Lubuntu com 8 GB, use com NATODARK_VOICE_CLONE_DEVICE=cpu
+# e nunca durante um render HyperFrames.
+#
+#   backend/.venv/bin/pip install -r backend/requirements-voice.txt   (Linux)
+#   backend\.venv\Scripts\pip.exe install -r backend\requirements-voice.txt  (Windows)
+#
+# Depois, no backend/.env:
+#   NATODARK_ENABLE_VOICE_CLONE=1
+#   NATODARK_VOICE_CLONE_DEVICE=cpu
+
+# depth-first: instale o torch compatível com sua máquina ANTES deste arquivo.
+# CPU:  https://pytorch.org/get-started/locally/
+# GPU NVIDIA: escolha o wheel CUDA no mesmo link.
+# torch>=2.2
+# torchaudio>=2.2
+
+coqui-tts>=0.27
+soundfile>=0.12

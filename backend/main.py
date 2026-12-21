@@ -19,6 +19,7 @@ from database import (
     init_db, create_project, get_project, list_projects,
     update_project_timeline, update_project_script, update_project_audio,
     update_project_script_json, update_project_status,
+    update_project_voice_config, update_project_profile, update_project_qc,
     delete_project_row, add_clip, get_clips, create_batch, get_batch,
     update_batch_progress, create_cutter_job, get_cutter_job, update_cutter_job
 )
@@ -40,6 +41,10 @@ from hype_research import pesquisar_hype
 import youtube_api
 import youtube_clips
 import local_tools
+import production_profile
+import voice_studio
+import render_qc
+import pipeline_manifest
 
 # Sequential background job queue
 compilation_queue = asyncio.Queue()
@@ -224,7 +229,7 @@ class ScriptGenerateRequest(BaseModel):
     publico: str = "brasileiros que consomem conteúdo dark/dramático no YouTube"
     duracao_segundos: float = 60.0
     formato: str = "shorts"
-    tom: str = "dark, dramático e direto"
+    tom: str = "humano, narrativo, conversacional e direto"
     provider: str = "auto"
     model: Optional[str] = None
     fallback: bool = True
@@ -256,7 +261,7 @@ class AIPlanRequest(BaseModel):
     publico: str = "brasileiros que consomem conteúdo dark/dramático no YouTube"
     duracao_segundos: float = 300.0
     formato: str = "standard"
-    tom: str = "dark, dramático e direto"
+    tom: str = "humano, narrativo, conversacional e direto"
     projeto_id: Optional[str] = None
 
 class AIEditarRequest(BaseModel):
@@ -271,6 +276,27 @@ class AudioParameters(BaseModel):
     volume: float
     fade_in: float
     fade_out: float
+
+class VoiceConfigRequest(BaseModel):
+    voice_mode: Optional[str] = None
+    tts_voice: Optional[str] = None
+    tts_rate: Optional[str] = None
+    duration_target: Optional[float] = None
+
+class VoiceGenerateRequest(BaseModel):
+    modo: str = "edge"
+    voz: Optional[str] = None
+    rate: Optional[str] = None
+    referencia_key: Optional[str] = None
+
+class ProfileRequest(BaseModel):
+    perfil: str = "padrao"
+    duracao_alvo: Optional[float] = None
+
+class QcRequest(BaseModel):
+    loudness: bool = False
+    folha_de_quadros: bool = False
+    intervalo: float = 10.0
 
 class CutRequest(BaseModel):
     start_time: float
@@ -556,6 +582,9 @@ def generate_script_endpoint(body: ScriptGenerateRequest):
             estilo,
         )
         update_project_script_json(body.projeto_id, resultado["roteiro_json"])
+        update_project_voice_config(
+            body.projeto_id, duration_target=float(body.duracao_segundos)
+        )
 
     return resultado
 
@@ -804,6 +833,133 @@ def tools_status():
     Nao expoe chaves, tokens nem caminhos de arquivos sensiveis.
     """
     return local_tools.status()
+
+@app.get("/api/profiles")
+def listar_perfis_producao():
+    """Perfis reutilizáveis: 80/20, legenda, voz e formato por projeto."""
+    return production_profile.listar_perfis()
+
+@app.get("/api/voice/status")
+def status_voz():
+    """Mostra quais modos de narração estão disponíveis sem custo/segredos."""
+    return voice_studio.disponibilidade()
+
+@app.post("/api/projects/{id}/voice/config")
+def configurar_voz(id: str, body: VoiceConfigRequest):
+    if not get_project(id):
+        raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+    update_project_voice_config(
+        id,
+        voice_mode=voice_studio.modo_valido(body.voice_mode) if body.voice_mode else None,
+        tts_voice=body.tts_voice,
+        tts_rate=body.tts_rate,
+        duration_target=body.duration_target,
+    )
+    return {"status": "sucesso"}
+
+@app.post("/api/projects/{id}/voice/reference")
+async def enviar_referencia_voz(id: str, arquivo: UploadFile = File(...)):
+    """Amostra de 10-30s para clonagem local; não vira narração automaticamente."""
+    if not get_project(id):
+        raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+    extensao = os.path.splitext(arquivo.filename or "")[1].lower() or ".wav"
+    if extensao not in (".wav", ".mp3", ".m4a", ".ogg", ".flac"):
+        raise HTTPException(status_code=400, detail="Use wav, mp3, m4a, ogg ou flac.")
+    with tempfile.NamedTemporaryFile(delete=False, suffix=extensao) as tmp:
+        tmp_path = tmp.name
+        shutil.copyfileobj(arquivo.file, tmp)
+    try:
+        chave = f"projects/{id}/voice/reference_{uuid.uuid4().hex[:10]}{extensao}"
+        upload_file(tmp_path, chave)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+    update_project_voice_config(id, voice_clone_key=chave)
+    return {"status": "sucesso", "referencia_key": chave}
+
+@app.post("/api/projects/{id}/voice/generate")
+def gerar_voz(id: str, body: VoiceGenerateRequest):
+    """edge-tts leve ou clonagem local opcional, sempre no backend da máquina."""
+    try:
+        return voice_studio.gerar_narracao(
+            id,
+            modo=body.modo,
+            voz=body.voz,
+            rate=body.rate,
+            referencia_key=body.referencia_key,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    except RuntimeError as err:
+        raise HTTPException(status_code=503, detail=str(err))
+    except Exception as err:
+        raise HTTPException(status_code=500, detail=f"Falha ao gerar narração: {err}")
+
+@app.post("/api/projects/{id}/profile")
+def aplicar_perfil(id: str, body: ProfileRequest):
+    if not get_project(id):
+        raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+    projeto = get_project(id)
+    formato = str(projeto.get("format") or "standard").lower()
+    perfil = production_profile.obter_perfil(body.perfil, formato)
+    update_project_profile(id, body.perfil, body.duracao_alvo)
+    update_project_voice_config(
+        id,
+        voice_mode=perfil.get("voice_mode"),
+        tts_voice=perfil.get("tts_voice"),
+        tts_rate=perfil.get("tts_rate"),
+        duration_target=body.duracao_alvo,
+    )
+    return {
+        "status": "sucesso",
+        "perfil": body.perfil,
+        "config": perfil,
+        "plano": production_profile.plano_perfil(
+            body.perfil, body.duracao_alvo or 0, perfil.get("formato", "standard")
+        ),
+    }
+
+def _video_final_local(id: str) -> str:
+    projeto = get_project(id)
+    if not projeto:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+    chave = f"projects/{id}/output/final.mp4"
+    destino = os.path.join(os.path.dirname(__file__), "temp", id, "qc_final.mp4")
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    try:
+        download_file(chave, destino)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Compile o projeto antes de rodar o QC.")
+    return destino
+
+@app.get("/api/projects/{id}/pipeline")
+def obter_pipeline(id: str):
+    """Etapas e hashes do último pipeline executado (rastreabilidade local)."""
+    return pipeline_manifest.obter(id)
+
+@app.get("/api/projects/{id}/qc")
+def obter_qc(id: str):
+    projeto = get_project(id)
+    if not projeto:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado.")
+    return {"relatorio": projeto.get("qc_relatorio")}
+
+@app.post("/api/projects/{id}/qc")
+def rodar_qc(id: str, body: QcRequest = QcRequest()):
+    """QC manual e leve: cabeçalho/streams, LUFS opcional e folha de quadros."""
+    video = _video_final_local(id)
+    try:
+        relatorio = render_qc.verificar(video, loudness=bool(body.loudness))
+        if body.folha_de_quadros:
+            png = os.path.join(os.path.dirname(video), "folha_de_quadros.png")
+            render_qc.folha_de_quadros(video, png, intervalo=body.intervalo)
+            chave = f"projects/{id}/qc/folha_de_quadros.png"
+            upload_file(png, chave)
+            relatorio["folha_de_quadros_url"] = generate_download_url(chave)
+        update_project_qc(id, relatorio)
+        return relatorio
+    except RuntimeError as err:
+        raise HTTPException(status_code=500, detail=str(err))
 
 @app.get("/api/youtube/clips/search")
 def youtube_clips_search(q: str, limite: int = 3):

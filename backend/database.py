@@ -30,6 +30,14 @@ def init_db():
         audio_fade_in REAL DEFAULT 0.0,
         audio_fade_out REAL DEFAULT 0.0,
         script_json TEXT,
+        duration_target REAL DEFAULT 0.0,
+        voice_mode TEXT DEFAULT 'uploaded',
+        tts_voice TEXT DEFAULT 'pt-BR-AntonioNeural',
+        tts_rate TEXT DEFAULT '+16%',
+        voice_clone_key TEXT,
+        production_profile TEXT DEFAULT 'padrao',
+        qc_relatorio TEXT,
+        pipeline_manifest TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )
@@ -37,8 +45,20 @@ def init_db():
 
     # Migration segura para bancos ja existentes
     colunas = {row[1] for row in cursor.execute("PRAGMA table_info(projects)").fetchall()}
-    if "script_json" not in colunas:
-        cursor.execute("ALTER TABLE projects ADD COLUMN script_json TEXT")
+    migracoes = {
+        "script_json": "TEXT",
+        "duration_target": "REAL DEFAULT 0.0",
+        "voice_mode": "TEXT DEFAULT 'uploaded'",
+        "tts_voice": "TEXT DEFAULT 'pt-BR-AntonioNeural'",
+        "tts_rate": "TEXT DEFAULT '+16%'",
+        "voice_clone_key": "TEXT",
+        "production_profile": "TEXT DEFAULT 'padrao'",
+        "qc_relatorio": "TEXT",
+        "pipeline_manifest": "TEXT",
+    }
+    for coluna, definicao in migracoes.items():
+        if coluna not in colunas:
+            cursor.execute(f"ALTER TABLE projects ADD COLUMN {coluna} {definicao}")
     
     # Create reusable clips table
     cursor.execute("""
@@ -97,12 +117,14 @@ def create_project(project_id: str, name: str, format: str):
     
     cursor.execute("""
     INSERT INTO projects (
-        id, name, format, status, timeline, script, subtitle_mode, subtitle_style, 
-        audio_file, audio_volume, audio_fade_in, audio_fade_out, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, name, format, status, timeline, script, subtitle_mode, subtitle_style,
+        audio_file, audio_volume, audio_fade_in, audio_fade_out, duration_target,
+        voice_mode, tts_voice, tts_rate, production_profile, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         project_id, name, format, "rascunho", timeline, "", "none", subtitle_style,
-        None, 1.0, 0.0, 0.0, now, now
+        None, 1.0, 0.0, 0.0, 0.0, "uploaded", "pt-BR-AntonioNeural", "+16%",
+        "padrao", now, now
     ))
     conn.commit()
     conn.close()
@@ -116,6 +138,10 @@ def get_project(project_id: str):
         res["timeline"] = json.loads(res["timeline"]) if res["timeline"] else []
         res["subtitle_style"] = json.loads(res["subtitle_style"]) if res["subtitle_style"] else {}
         res["script_json"] = json.loads(res["script_json"]) if res.get("script_json") else None
+        res["qc_relatorio"] = json.loads(res["qc_relatorio"]) if res.get("qc_relatorio") else None
+        res["pipeline_manifest"] = (
+            json.loads(res["pipeline_manifest"]) if res.get("pipeline_manifest") else None
+        )
         return res
     return None
 
@@ -129,6 +155,10 @@ def list_projects():
         res["timeline"] = json.loads(res["timeline"]) if res["timeline"] else []
         res["subtitle_style"] = json.loads(res["subtitle_style"]) if res["subtitle_style"] else {}
         res["script_json"] = json.loads(res["script_json"]) if res.get("script_json") else None
+        res["qc_relatorio"] = json.loads(res["qc_relatorio"]) if res.get("qc_relatorio") else None
+        res["pipeline_manifest"] = (
+            json.loads(res["pipeline_manifest"]) if res.get("pipeline_manifest") else None
+        )
         projects.append(res)
     return projects
 
@@ -185,6 +215,77 @@ def update_project_audio(project_id: str, audio_file: str, volume: float = 1.0, 
         WHERE id = ?
         """,
         (audio_file, volume, fade_in, fade_out, now, project_id)
+    )
+    conn.commit()
+    conn.close()
+
+def update_project_voice_config(
+    project_id: str,
+    *,
+    voice_mode: str = None,
+    tts_voice: str = None,
+    tts_rate: str = None,
+    voice_clone_key: str = None,
+    duration_target: float = None,
+):
+    """Salva modo/voz/velocidade da narração e a duração alvo do projeto."""
+    campos = []
+    valores = []
+    opcoes = {
+        "voice_mode": voice_mode,
+        "tts_voice": tts_voice,
+        "tts_rate": tts_rate,
+        "voice_clone_key": voice_clone_key,
+        "duration_target": duration_target,
+    }
+    for coluna, valor in opcoes.items():
+        if valor is not None:
+            campos.append(f"{coluna} = ?")
+            valores.append(valor)
+    if not campos:
+        return
+    campos.append("updated_at = ?")
+    valores.extend([datetime.utcnow().isoformat(), project_id])
+    conn = get_db_connection()
+    conn.execute(
+        f"UPDATE projects SET {', '.join(campos)} WHERE id = ?",
+        valores,
+    )
+    conn.commit()
+    conn.close()
+
+def update_project_profile(project_id: str, perfil: str, duracao_alvo: float = None):
+    """Registra o perfil de produção reutilizável (ex.: padrao, flamengo_2026)."""
+    conn = get_db_connection()
+    agora = datetime.utcnow().isoformat()
+    if duracao_alvo is None:
+        conn.execute(
+            "UPDATE projects SET production_profile = ?, updated_at = ? WHERE id = ?",
+            (perfil, agora, project_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE projects SET production_profile = ?, duration_target = ?, updated_at = ? WHERE id = ?",
+            (perfil, duracao_alvo, agora, project_id),
+        )
+    conn.commit()
+    conn.close()
+
+def update_project_qc(project_id: str, relatorio: dict):
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE projects SET qc_relatorio = ?, updated_at = ? WHERE id = ?",
+        (json.dumps(relatorio, ensure_ascii=False), datetime.utcnow().isoformat(), project_id),
+    )
+    conn.commit()
+    conn.close()
+
+def update_project_manifest(project_id: str, manifest: dict):
+    """Salva o manifesto de etapas/hashes do projeto (rastreabilidade local)."""
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE projects SET pipeline_manifest = ?, updated_at = ? WHERE id = ?",
+        (json.dumps(manifest, ensure_ascii=False), datetime.utcnow().isoformat(), project_id),
     )
     conn.commit()
     conn.close()

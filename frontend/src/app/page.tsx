@@ -228,6 +228,17 @@ export default function NatoDarkStudio() {
       .catch(() => {});
   }, []);
   const [editorSubtitleMode, setEditorSubtitleMode] = useState("none");
+  const [voiceMode, setVoiceMode] = useState("uploaded");
+  const [ttsVoice, setTtsVoice] = useState("pt-BR-AntonioNeural");
+  const [ttsRate, setTtsRate] = useState("+16%");
+  const [voiceRefFile, setVoiceRefFile] = useState<File | null>(null);
+  const [voiceRefKey, setVoiceRefKey] = useState<string | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<any>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [productionProfile, setProductionProfile] = useState("padrao");
+  const [qcReport, setQcReport] = useState<any>(null);
+  const [qcBusy, setQcBusy] = useState(false);
+  const [pipelineManifest, setPipelineManifest] = useState<any>(null);
   const [editorSubtitleStyle, setEditorSubtitleStyle] = useState<any>({
     FontName: "Arial",
     FontSize: 48,
@@ -311,6 +322,21 @@ export default function NatoDarkStudio() {
   useEffect(() => {
     fetchProjects();
     fetchClipsBank();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedProjectId || isCompiling) return;
+    fetch(`${API_BASE}/api/projects/${selectedProjectId}/pipeline`)
+      .then((r) => r.json())
+      .then(setPipelineManifest)
+      .catch(() => setPipelineManifest(null));
+  }, [selectedProjectId, isCompiling]);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/voice/status`)
+      .then((r) => r.json())
+      .then(setVoiceStatus)
+      .catch(() => setVoiceStatus(null));
   }, []);
 
   // Restaura a engine escolhida na ultima sessao; padrão agora é ffmpeg.
@@ -497,6 +523,13 @@ export default function NatoDarkStudio() {
       setAudioFadeIn(data.audio_fade_in);
       setAudioFadeOut(data.audio_fade_out);
       setAudioKey(data.audio_file);
+      setVoiceMode(data.voice_mode || "uploaded");
+      setTtsVoice(data.tts_voice || "pt-BR-AntonioNeural");
+      setTtsRate(data.tts_rate || "+16%");
+      setVoiceRefKey(data.voice_clone_key || null);
+      setProductionProfile(data.production_profile || "padrao");
+      setQcReport(data.qc_relatorio || null);
+      setPipelineManifest(data.pipeline_manifest || null);
       
       if (data.audio_file) {
         setAudioUrl(`${API_BASE}/api/storage/${data.audio_file}`);
@@ -690,6 +723,112 @@ export default function NatoDarkStudio() {
       showToast("error", err?.message || "Falha ao sincronizar a legenda.");
     } finally {
       setTranscribeLoading(false);
+    }
+  };
+
+  const handleVoiceConfig = async () => {
+    if (!selectedProjectId) return;
+    try {
+      await fetch(`${API_BASE}/api/projects/${selectedProjectId}/voice/config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          voice_mode: voiceMode,
+          tts_voice: ttsVoice,
+          tts_rate: ttsRate,
+          duration_target: scriptDuracao,
+        }),
+      });
+      showToast("success", "Preferências de voz salvas neste projeto.");
+    } catch (err: any) {
+      showToast("error", err?.message || "Falha ao salvar a voz.");
+    }
+  };
+
+  const handleVoiceReference = async () => {
+    if (!selectedProjectId || !voiceRefFile) {
+      showToast("error", "Selecione uma amostra de voz (10-30s).");
+      return;
+    }
+    const form = new FormData();
+    form.append("arquivo", voiceRefFile);
+    try {
+      const res = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/voice/reference`, {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Falha no envio.");
+      setVoiceRefKey(data.referencia_key);
+      showToast("success", "Amostra salva. Ela não vira narração até você clonar.");
+    } catch (err: any) {
+      showToast("error", err?.message || "Falha ao enviar a amostra.");
+    }
+  };
+
+  const handleGenerateVoice = async () => {
+    if (!selectedProjectId) {
+      showToast("error", "Selecione um projeto.");
+      return;
+    }
+    setVoiceBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/voice/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modo: voiceMode,
+          voz: ttsVoice,
+          rate: ttsRate,
+          referencia_key: voiceRefKey,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Falha ao gerar a voz.");
+      setAudioKey(data.audio_key);
+      setAudioUrl(`${API_BASE}/api/storage/${data.audio_key}`);
+      if (data.srt_key) setEditorSubtitleStyle((prev: any) => ({ ...prev, srt_key: data.srt_key }));
+      showToast("success", "Narração gerada e aplicada ao projeto.");
+      fetchProjects();
+    } catch (err: any) {
+      showToast("error", err?.message || "Falha ao gerar a narração.");
+    } finally {
+      setVoiceBusy(false);
+    }
+  };
+
+  const handleApplyProfile = async () => {
+    if (!selectedProjectId) return;
+    try {
+      await fetch(`${API_BASE}/api/projects/${selectedProjectId}/profile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ perfil: productionProfile, duracao_alvo: scriptDuracao }),
+      });
+      showToast("success", "Perfil de produção aplicado.");
+      fetchProjects();
+    } catch (err: any) {
+      showToast("error", err?.message || "Falha ao aplicar o perfil.");
+    }
+  };
+
+  const handleQc = async () => {
+    if (!selectedProjectId) return;
+    setQcBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/qc`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ loudness: false, folha_de_quadros: true, intervalo: 10 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Falha no QC.");
+      setQcReport(data);
+      showToast("success", `QC ${data.status}: ${data.duracao_segundos}s.`);
+    } catch (err: any) {
+      showToast("error", err?.message || "Falha no QC.");
+    } finally {
+      setQcBusy(false);
     }
   };
 
@@ -1223,8 +1362,8 @@ export default function NatoDarkStudio() {
         <div className="nd-brand">
           <span className="nd-brand-mark" aria-hidden="true">ND</span>
           <span className="nd-brand-copy">
-            <span className="nd-wordmark">NATO<span>DARK</span></span>
-            <span className="nd-brand-meta">Studio / v1</span>
+            <span className="nd-wordmark">Nato<span>Dark</span></span>
+            <span className="nd-brand-meta">Estúdio de vídeo</span>
           </span>
         </div>
 
@@ -1272,8 +1411,8 @@ export default function NatoDarkStudio() {
               {apiOnline === false
                 ? "Backend local indisponível"
                 : apiOnline === null
-                  ? "Conectando…"
-                  : "API conectada"}
+                  ? "Conectando"
+                  : "API local conectada"}
             </span>
           </div>
         </div>
@@ -1290,9 +1429,9 @@ export default function NatoDarkStudio() {
               <div className="flex-1 flex flex-col gap-8">
                 
                 <SectionHeading
-                  index="01 / Projetos"
-                  title="Meus Projetos"
-                  subtitle="Gerencie, crie e compile seus vídeos dark dramáticos."
+                  index="Estúdio"
+                  title="Projetos"
+                  subtitle="Crie projetos, monte a timeline e exporte o vídeo final."
                   actions={
                     <>
                       <button
@@ -1316,17 +1455,16 @@ export default function NatoDarkStudio() {
                 {/* Projects Grid */}
                 {projects.length === 0 ? (
                   <div className="nd-empty">
-                    <span className="nd-empty-ghost" aria-hidden="true">ND</span>
                     <span className="nd-empty-mark">
-                      <Film className="h-6 w-6" aria-hidden="true" />
+                      <Film className="h-5 w-5" aria-hidden="true" />
                     </span>
                     <h3 className="nd-empty-title">
-                      {apiOnline === false ? "Backend local indisponível" : "Nenhum projeto encontrado"}
+                      {apiOnline === false ? "Backend local indisponível" : "Nenhum projeto ainda"}
                     </h3>
                     <p className="nd-empty-copy">
                       {apiOnline === false
-                        ? "O pages.dev faz apenas roteiros. Para projetos, compilação e cortes, rode start_backend.sh e abra http://localhost:3000."
-                        : "Comece criando um projeto único ou um lote automatizado usando clipes do seu banco."}
+                        ? "A versão publicada gera roteiros. Para projetos, compilação e cortes, rode o backend local e abra http://localhost:3000."
+                        : "Crie um projeto para montar a timeline, gerar narração e renderizar o vídeo."}
                     </p>
                     <button
                       type="button"
@@ -1354,7 +1492,6 @@ export default function NatoDarkStudio() {
                         className="nd-project-card"
                       >
                         <span className="nd-frame" aria-hidden="true" />
-                        <span className="nd-frame-word" aria-hidden="true">ND</span>
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="nd-project-title">{proj.name}</h3>
                           <button
@@ -1390,9 +1527,9 @@ export default function NatoDarkStudio() {
                   <div className="nd-panel-head">
                     <h3 className="nd-panel-title">
                       <FolderHeart className="nd-panel-icon h-4 w-4" aria-hidden="true" />
-                      Banco de clipes reutilizáveis
+                      Banco de clipes
                     </h3>
-                    <p className="nd-panel-subtitle">Envie clipes dark genéricos para reutilizar em projetos de lote.</p>
+                    <p className="nd-panel-subtitle">Vídeos que você pode reutilizar em novos projetos e lotes.</p>
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
@@ -1431,7 +1568,7 @@ export default function NatoDarkStudio() {
                           </>
                         ) : (
                           <>
-                            <Plus className="w-3.5 h-3.5" /> Adicionar ao Banco
+                            <Plus className="w-3.5 h-3.5" /> Adicionar ao banco
                           </>
                         )}
                       </button>
@@ -1441,7 +1578,7 @@ export default function NatoDarkStudio() {
                     <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4 max-h-[224px] overflow-y-auto pr-1">
                       {clipsBank.length === 0 ? (
                         <div className="col-span-3 nd-dashed flex h-56 items-center justify-center p-6 text-center">
-                          <p className="nd-hint">Nenhum clipe no banco. Envie um clipe dark genérico ao lado.</p>
+                          <p className="nd-hint">Nenhum clipe no banco. Envie um vídeo para reutilizar em outros projetos.</p>
                         </div>
                       ) : (
                         clipsBank.map((clip) => (
@@ -1629,7 +1766,7 @@ export default function NatoDarkStudio() {
                                 />
                               )}
                               <span className="nd-thumb-tag">
-                                {item.type === "video" ? "VÍDEO" : "IMAGEM"}
+                                {item.type === "video" ? "Vídeo" : "Imagem"}
                               </span>
                             </div>
 
@@ -1991,6 +2128,163 @@ export default function NatoDarkStudio() {
                       />
 
                       <div className="flex flex-col gap-3.5 border-t border-[var(--line)] pt-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="nd-label">Perfil de produção</p>
+                            <p className="nd-hint">80% vídeo / 20% imagens com motion em todos os formatos.</p>
+                          </div>
+                          <button onClick={handleApplyProfile} className="nd-btn nd-btn-quiet text-xs">
+                            Aplicar
+                          </button>
+                        </div>
+                        <select
+                          aria-label="Perfil de produção"
+                          value={productionProfile}
+                          onChange={(e) => setProductionProfile(e.target.value)}
+                          className="nd-select"
+                        >
+                          <option value="padrao">Padrão da fábrica</option>
+                          <option value="flamengo_2026">Flamengo 2026 (aprovado)</option>
+                        </select>
+
+                        <div className="nd-inset flex flex-col gap-3">
+                          <div className="flex items-center gap-2">
+                            <Mic size={14} className="text-[var(--accent-strong)]" />
+                            <p className="nd-label">Voz e narração</p>
+                          </div>
+                          <select
+                            aria-label="Modo de narração"
+                            value={voiceMode}
+                            onChange={(e) => setVoiceMode(e.target.value)}
+                            className="nd-select"
+                          >
+                            <option value="uploaded">Minha voz (upload)</option>
+                            <option value="edge">edge-tts (leve, grátis)</option>
+                            <option value="clone">Clonar minha voz (opcional/pesado)</option>
+                          </select>
+
+                          {voiceMode === "edge" && (
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="nd-label" htmlFor="voz-tts">Voz</label>
+                                <select
+                                  id="voz-tts"
+                                  value={ttsVoice}
+                                  onChange={(e) => setTtsVoice(e.target.value)}
+                                  className="nd-select"
+                                >
+                                  {(voiceStatus?.vozes_pt_br || ["pt-BR-AntonioNeural"]).map((voz: string) => (
+                                    <option key={voz} value={voz}>{voz}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="nd-label" htmlFor="rate-tts">Velocidade</label>
+                                <input
+                                  id="rate-tts"
+                                  value={ttsRate}
+                                  onChange={(e) => setTtsRate(e.target.value)}
+                                  placeholder="+16%"
+                                  className="nd-input"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {voiceMode === "clone" && (
+                            <div className="flex flex-col gap-2">
+                              <p className="nd-hint">
+                                Requer torch + coqui-tts instalados e NATODARK_ENABLE_VOICE_CLONE=1.
+                                Pesos CPML: leia os termos antes de usar em vídeo monetizado.
+                                {voiceStatus && !voiceStatus.clone?.disponivel
+                                  ? " Este modo está desligado nesta máquina."
+                                  : ""}
+                              </p>
+                              <input
+                                type="file"
+                                accept="audio/*"
+                                onChange={(e) => setVoiceRefFile(e.target.files?.[0] || null)}
+                                className="nd-input"
+                                aria-label="Amostra de voz para clonar"
+                              />
+                              <button onClick={handleVoiceReference} className="nd-btn nd-btn-quiet text-xs">
+                                Salvar amostra (10-30s)
+                              </button>
+                              {voiceRefKey && <span className="nd-meta">Amostra pronta: {voiceRefKey.slice(-18)}</span>}
+                            </div>
+                          )}
+
+                          <div className="flex gap-2">
+                            <button
+                              onClick={handleVoiceConfig}
+                              className="nd-btn nd-btn-quiet text-xs"
+                            >
+                              Salvar preferência
+                            </button>
+                            <button
+                              onClick={handleGenerateVoice}
+                              disabled={voiceBusy || voiceMode === "uploaded"}
+                              className="nd-btn nd-btn-primary text-xs"
+                            >
+                              {voiceBusy ? "Gerando..." : "Gerar narração"}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="nd-inset flex flex-col gap-2">
+                          <div>
+                            <p className="nd-label">Etapas do pipeline</p>
+                            <p className="nd-hint">
+                              Roteiro → voz → timeline → render → QC. Hashes SHA-256 do último render,
+                              para conferir uma entrega sem reprocessar mídia.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(pipelineManifest?.ordem || ["roteiro", "voz", "timeline", "render", "qc"]).map((etapa: string) => {
+                              const info = pipelineManifest?.etapas?.[etapa];
+                              return (
+                                <span
+                                  key={etapa}
+                                  title={info?.hash ? `SHA-256: ${info.hash}` : "Ainda não executada"}
+                                  className="nd-meta border border-[var(--line)] px-2 py-1"
+                                >
+                                  {etapa}
+                                  {info?.hash ? ` · ${info.hash.slice(0, 8)}` : " · —"}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
+                          <div>
+                            <p className="nd-label">QC do vídeo final</p>
+                            <p className="nd-hint">
+                              {qcReport
+                                ? `${qcReport.status} · ${qcReport.duracao_segundos}s · ${qcReport.resolucao || "—"}`
+                                : "Rode depois de compilar para conferir streams e gerar folha de quadros."}
+                            </p>
+                          </div>
+                          <button onClick={handleQc} disabled={qcBusy} className="nd-btn nd-btn-quiet text-xs">
+                            {qcBusy ? "Conferindo..." : "Conferir"}
+                          </button>
+                        </div>
+                        {qcReport?.avisos?.length ? (
+                          <p className="nd-hint text-[var(--accent-strong)]">{qcReport.avisos.join(" ")}</p>
+                        ) : null}
+                        {qcReport?.folha_de_quadros_url ? (
+                          <a
+                            href={qcReport.folha_de_quadros_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="nd-hint underline"
+                          >
+                            Abrir folha de quadros
+                          </a>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-col gap-3.5 border-t border-[var(--line)] pt-4">
                         <div className="flex items-center justify-between text-xs">
                           <label className="nd-label" htmlFor="modo-legendas">Modo de legendas</label>
                           <select
@@ -2292,7 +2586,7 @@ export default function NatoDarkStudio() {
           <div className="flex-1 flex flex-col gap-6">
             
             <SectionHeading
-              index="03 / Lote"
+              index="Lote"
               title="Vídeos em lote"
               subtitle="Gere múltiplos vídeos dark de uma vez com processamento sequencial."
               actions={

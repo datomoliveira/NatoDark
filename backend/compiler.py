@@ -7,9 +7,11 @@ from datetime import datetime
 from typing import List, Optional
 import imageio_ffmpeg
 from database import (
-    get_project, update_project_status, 
-    update_cutter_job, add_clip
+    get_project, update_project_status, update_project_timeline,
+    update_cutter_job, add_clip, update_project_qc
 )
+import pipeline_manifest
+
 from storage import upload_file, download_file, generate_download_url
 
 # Helper to write compilation logs
@@ -55,6 +57,38 @@ def get_media_duration(file_path: str) -> float:
     except Exception as e:
         print(f"Error getting media duration for {file_path}: {e}")
     return 0.0
+
+def _escalar_timeline(timeline: list, duracao_alvo: float, project_id: str) -> list:
+    """Ajusta a timeline ao tempo real da narração, preservando a 80/20.
+
+    O roteiro tem duração estimada; o edge-tts/voz clonada tem duração real.
+    Reescalar todos os blocos pelo mesmo fator mantém a proporção de imagens e
+    vídeos e evita que o áudio seja cortado no `-shortest` do mux.
+    """
+    atual = sum(max(0.04, float(item.get("duration") or 0.0)) for item in timeline)
+    alvo = float(duracao_alvo)
+    if atual <= 0 or alvo <= 0 or abs(atual - alvo) < 0.4:
+        return timeline
+    fator = alvo / atual
+    ajustada = []
+    for item in timeline:
+        copia = dict(item)
+        dur = max(0.04, float(copia.get("duration") or 0.0)) * fator
+        copia["duration"] = round(dur, 3)
+        if str(copia.get("type", "video")).lower() == "video":
+            ini = float(copia.get("trim_start") or 0.0)
+            fim = float(copia.get("trim_end") or 0.0)
+            # Sem trim_end, o ffmpeg usaria o clipe inteiro e a narração ficaria
+            # dessincronizada. Registramos o fim equivalente à duração ajustada.
+            copia["trim_end"] = round(ini + ((fim - ini) if fim > ini else dur), 3)
+        ajustada.append(copia)
+    log_compile(
+        project_id,
+        f"Timeline ajustada à narração: {atual:.2f}s -> {alvo:.2f}s "
+        f"(fator {fator:.3f}, proporção preservada).",
+    )
+    return ajustada
+
 
 # Helper to convert HEX colors (#RRGGBB) to ASS colors (&H00BBGGRR)
 def hex_to_ass_color(hex_color: str) -> str:
@@ -460,7 +494,56 @@ def compile_project_pipeline(project_id: str, engine: Optional[str] = None) -> s
         timeline = project["timeline"]
         if not timeline:
             raise ValueError("A timeline está vazia. Adicione clipes ou imagens para compilar.")
-            
+
+        # Narração gerada (edge-tts/clone) manda na duração: o vídeo acompanha
+        # a fala em vez de cortá-la. Uploads continuam com a timeline do usuário.
+        voz_mode = str(project.get("voice_mode") or "uploaded").strip().lower()
+        alvo_timeline = float(project.get("duration_target") or 0.0)
+        if project.get("audio_file") and voz_mode in ("edge", "clone", "generated"):
+            previa = os.path.join(temp_dir, "narracao_previa" + os.path.splitext(project["audio_file"])[1])
+            try:
+                download_file(project["audio_file"], previa)
+                duracao_voz = get_media_duration(previa)
+                if duracao_voz > 0:
+                    alvo_timeline = duracao_voz
+            except Exception as exc:
+                log_compile(project_id, f"Não foi possível medir a narração para alinhar a timeline: {exc}")
+        if alvo_timeline > 0 and voz_mode != "uploaded":
+            timeline = _escalar_timeline(timeline, alvo_timeline, project_id)
+            update_project_timeline(project_id, timeline)
+            project["timeline"] = timeline
+
+        # Manifesto: o que exatamente gerou este render (leve, sem reprocessar mídia).
+        try:
+            pipeline_manifest.registrar(
+                project_id, "roteiro",
+                dados={
+                    "script": project.get("script"),
+                    "script_json": project.get("script_json"),
+                    "subtitle_mode": project.get("subtitle_mode"),
+                },
+            )
+            pipeline_manifest.registrar(
+                project_id, "voz",
+                dados={
+                    "audio_key": project.get("audio_file"),
+                    "voice_mode": voz_mode,
+                    "tts_voice": project.get("tts_voice"),
+                    "tts_rate": project.get("tts_rate"),
+                },
+            )
+            pipeline_manifest.registrar(
+                project_id, "timeline",
+                dados={
+                    "timeline": timeline,
+                    "duration_target": alvo_timeline,
+                    "profile": project.get("production_profile"),
+                },
+                detalhes={"itens": len(timeline)},
+            )
+        except Exception as exc:
+            log_compile(project_id, f"Manifesto de etapas não pôde ser gravado: {exc}")
+
         # Get aspect ratio dimensions
         fmt = project["format"].lower()
         if fmt == "shorts":
@@ -673,6 +756,33 @@ def compile_project_pipeline(project_id: str, engine: Optional[str] = None) -> s
             else:
                 log_compile(project_id, "Script sem conteúdo. Ignorando renderização de legenda.")
                 
+        try:
+            pipeline_manifest.registrar(
+                project_id, "render",
+                arquivo=final_video_path,
+                detalhes={"engine": engine_solicitada, "formato": fmt},
+            )
+        except Exception as exc:
+            log_compile(project_id, f"Hash do render não pôde ser gravado: {exc}")
+
+        # 4.1 QC final leve (cabeçalho/streams). LUFS só se ligado no .env.
+        try:
+            from render_qc import verificar as verificar_render
+            medir_loudness = os.environ.get("NATODARK_QC_LOUDNESS", "0").strip().lower() in (
+                "1", "true", "yes", "on",
+            )
+            relatorio_qc = verificar_render(final_video_path, loudness=medir_loudness)
+            update_project_qc(project_id, relatorio_qc)
+            pipeline_manifest.registrar(project_id, "qc", dados=relatorio_qc)
+            log_compile(
+                project_id,
+                f"QC final: {relatorio_qc['status']} — "
+                f"{relatorio_qc.get('duracao_segundos', 0):.2f}s, "
+                f"{relatorio_qc.get('resolucao') or 'resolução não lida'}.",
+            )
+        except Exception as qc_err:
+            log_compile(project_id, f"QC final não pôde ser gravado: {qc_err}")
+
         # 5. Upload final output to storage
         log_compile(project_id, "Compilação concluída! Enviando vídeo para o Storage...")
         output_key = f"projects/{project_id}/output/final.mp4"

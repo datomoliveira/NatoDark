@@ -177,7 +177,7 @@ def plano_de_edicao(
     publico: str,
     duracao_segundos: float,
     formato: str = "standard",
-    tom: str = "dark, dramático e direto",
+    tom: str = "humano, narrativo, conversacional e direto",
 ) -> Dict[str, Any]:
     """
     Roteiro + decisão de mídia + ritmo de corte, tudo decidido na Cloudflare
@@ -414,7 +414,7 @@ def gerar_plano_edicao(
             "'ninguém quer que você veja ISSO' são bem-vindos. "
             "NUNCA use 'roubo', 'fraude', 'conspiração' nem invente fato: "
             "o vídeo é jornalístico/esportivo e o título precisa ser verdadeiro. "
-            "NUNCA cite marca, estúdio ou nome de canal (ex.: 'NatoDark') no título "
+            "NUNCA cite marca, estúdio ou nome de canal no título "
             "nem na thumbnail: a entrega é apenas o conteúdo do vídeo. "
             'JSON: {"titulo":"...","thumbnail_text":"..."}',
             max_tokens=512,

@@ -43,6 +43,9 @@ producao/**/*.log
 producao/**/concat_audio.txt
 producao/**/__pycache__/
 
+# Skills instaladas localmente pelo agente (nao fazem parte do produto)
+.agents/skills/
+
 # OS
 .DS_Store
 Thumbs.db

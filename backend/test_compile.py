@@ -93,7 +93,7 @@ def main():
     update_project_timeline(project_id, timeline)
     
     # Save script and enable subtitle burning
-    script = "Bem-vindo ao NatoDark.\nEsta e uma legenda de teste.\nO video dark foi gerado com sucesso!"
+    script = "Primeira frase de teste.\nEsta e uma legenda de teste.\nO video foi gerado com sucesso!"
     subtitle_style = {
         "FontName": "Arial",
         "FontSize": 40,

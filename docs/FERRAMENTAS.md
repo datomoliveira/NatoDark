@@ -13,7 +13,7 @@ Status em tempo real: `GET http://127.0.0.1:8000/api/tools`.
 | **FFmpeg** (imageio-ffmpeg) | ✅ essencial | LGPL/GPL no binário | grátis | CPU | **ativo** — corta, normaliza, mixa e gera o MP4 |
 | **PySceneDetect** | ✅ viável e leve | BSD-3-Clause | grátis | CPU | **ativo** — ligado ao `/media/auto` (clipes do YouTube) |
 | **YuNet** (OpenCV Zoo) | ✅ viável e leve | Apache-2.0/MIT | grátis | CPU | **ativo** — crop com rosto no terço superior |
-| **HyperFrames** | ✅ renderizador opcional | Apache-2.0 | grátis (local, sem watermark) | CPU + Chrome + ffmpeg/ffprobe | **implementado**, opcional (`RENDER_ENGINE=hyperframes`); padrão ffmpeg por velocidade |
+| **HyperFrames** | ✅ renderizador opcional | Apache-2.0 | grátis (local, sem watermark) | CPU + Chrome + ffmpeg/ffprobe | **implementado**, opcional (`RENDER_ENGINE=hyperframes`); padrão ffmpeg por velocidade; usar só quando ambiente/browser estiver saudável |
 | **WhisperX** | ⚙️ opcional | BSD-2-Clause | grátis | CPU lenta / GPU recomendada | adaptador pronto, desligado (`NATODARK_USE_WHISPERX=1`) |
 | **MediaPipe** | ⚙️ opcional | Apache-2.0 | grátis | CPU | adaptador de face mesh/pose, lazy |
 | **BEN2** | ⚙️ opcional | MIT (modelo Base) | grátis | GPU recomendada (~363 MB) | adaptador de recorte de fundo, lazy |
@@ -22,6 +22,10 @@ Status em tempo real: `GET http://127.0.0.1:8000/api/tools`.
 | **SAM 2** | ⚙️ opcional | Apache-2.0 (+ cctorch BSD-3) | grátis | **CUDA/GPU obrigatório** | adaptador preguiçoso; instalar só com GPU |
 | **Demucs** | ⛔ desligado | MIT no código, **pesos sem licença clara** | grátis | CPU lenta / GPU | bloqueado por default (`NATODARK_ENABLE_DEMUCS=1`) |
 | **Remotion** | 🔸 apoio | MIT/Comercial* | grátis local | Node + Chrome | não é o engine; skills de apoio já instaladas |
+| **edge-tts** | ✅ ativo | MIT | grátis | rede leve | narração `pt-BR-AntonioNeural` +16% (opção, padrão aprovado) |
+| **Coqui XTTS-v2** | ⚙️ opcional | MPL no código, **CPML nos pesos** | grátis | CPU/GPU, 3-5 GB | clonagem local desligada; leia os termos antes de monetizar |
+| **render_qc** | ✅ ativo | código próprio | grátis | CPU leve | QC de streams/duração/resolução; LUFS e folha só sob demanda |
+| **pipeline_manifest** | ✅ ativo | código próprio | grátis | I/O em blocos de 1 MB | Hash por etapa (roteiro/voz/timeline/render/QC) para rastrear entregas |
 
 \* Remotion é MIT para uso local; funcionalidades premium da empresa são pagas. Fica
 como referência/skill porque o HyperFrames atende melhor o critério "HTML simples +
@@ -85,6 +89,18 @@ Instale apenas se necessário e com folga de RAM/SSD:
   (torch + librosa); útil para escolher trilha/SFX sem chave de API.
 - **SAM 2**: segmentação com memória entre frames. Apache-2.0, mas exige CUDA e
   compilação da extensão — só vale se você tiver GPU.
+
+### Voz: modos e custo real
+
+- `uploaded`: você envia a narração; nada é instalado além do ffmpeg.
+- `edge`: `edge-tts` (MIT) usa o serviço online da Microsoft sem chave. É o modo
+  do vídeo aprovado (`pt-BR-AntonioNeural`, `rate=+16%`) e consome pouca memória.
+- `clone`: `coqui-tts` (MPL-2.0) com XTTS-v2 (pesos **CPML**, termos próprios).
+  Não instale por padrão. Em Lubuntu de 8 GB, instale o torch CPU, depois
+  `pip install -r backend/requirements-voice.txt` e ligue
+  `NATODARK_ENABLE_VOICE_CLONE=1`. O código limita torch a 2 threads e nunca
+  carrega o modelo até você clicar em “Gerar narração”. Não rode junto com
+  HyperFrames. Antes de usar em vídeo monetizado, leia/aceite os termos do CPML.
 
 ### Descartado / bloqueado
 

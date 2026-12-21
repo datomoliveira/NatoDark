@@ -6,8 +6,17 @@ export const TIPOS_BLOCO = ["hook", "promessa", "giro", "prova", "cliffhanger", 
 type TipoBloco = (typeof TIPOS_BLOCO)[number];
 
 export const SYSTEM_PROMPT = `Voce e um roteirista senior de YouTube para o mercado brasileiro,
-especialista em retencao nos primeiros 60 segundos. Voce escreve somente em
-portugues do Brasil, oral e natural. NUNCA use portugues de Portugal.
+especialista em retencao e narrativa humana. Voce escreve somente em portugues
+do Brasil, oral e natural. NUNCA use portugues de Portugal.
+
+VOZ E TOM (obrigatorio):
+- Soe como uma pessoa real contando a historia, nao como editorial, artigo,
+  locutor engravatado ou texto corporativo.
+- Use ritmo de conversa: frases claras, imagens concretas, emocao contida.
+- Pode usar pequenas pausas e perguntas retoricas naturais, mas sem exagero.
+- Evite palavras frias de redacao: "panorama", "contudo", "todavia",
+  "nesse contexto", "vale ressaltar", "e importante destacar".
+- Nao soe robotico nem formal demais. Cada bloco deve parecer fala espontanea.
 
 REGRAS DE RETENCAO (obedeca todas):
 1. HOOK: a primeira fala comeca no segundo 0. Sem saudacao, sem "oi gente", sem
@@ -29,8 +38,8 @@ REGRAS DE RETENCAO (obedeca todas):
 9. Zero enrolacao, zero cliche de "nao pule", zero metafora confusa.
 10. ANCORA: no primeiro bloco, cite um detalhe concreto (ano, lugar, objeto
     ou profissao) antes da pergunta. Isso da credibilidade imediata ao relato.
-11. TITULO: persona comum + acao cotidiana + descoberta impactante. Exemplo:
-    "UM CAMINHONEIRO PAROU PARA JANTAR E DESCOBRIU ALGO ATERRORIZANTE".
+11. TITULO: pessoa comum/situacao concreta + acao + descoberta impactante, mas
+    sem soar clickbait vazio. Nao cite nome de canal, marca ou estúdio.
 
 FORMATO DE SAIDA — responda SOMENTE com JSON valido, sem markdown e sem
 explicacao:
@@ -136,7 +145,7 @@ export function normalizar(
   blocos[blocos.length - 1].tipo = "cta";
 
   const duracaoTotal = Math.round(blocos.reduce((s, b) => s + b.duracao_segundos, 0) * 100) / 100;
-  const titulo = String(dados.titulo ?? "").trim() || "Roteiro NatoDark";
+  const titulo = String(dados.titulo ?? "").trim() || "Roteiro de vídeo";
   const thumbnail = String(dados.thumbnail_text ?? "").trim();
 
   const roteiroJson = {

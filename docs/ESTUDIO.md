@@ -26,6 +26,26 @@ por pedaço); o movimento é feito pelo HyperFrames no navegador. Nome de canal
 ou marca **nunca** entra em título, thumbnail, slide, prompt, metadata ou
 composição — a fábrica só produz o vídeo.
 
+**Padrão aprovado (Flamengo 2026)**: roteiro humano/narrativo (sem voz editorial),
+narração `edge-tts` `pt-BR-AntonioNeural` `rate=+16%`, timeline semântica
+fala→lance/slide, QA OCR para marcas de canal, 80/20, motion total, sem
+legendas queimadas e render final por **FFmpeg por velocidade**. HyperFrames
+fica opcional. Detalhes completos em `docs/PADRAO-FLAMENGO-2026.md`.
+
+**Opções do estúdio (sem trocar o padrão aprovado):**
+- **Legendas queimadas**: `none` continua padrão; `burn` está disponível no seletor
+  “Modo de legendas” quando você quiser. O SRT sincronizado pela voz tem prioridade.
+- **Voz**: `uploaded` (sua narração), `edge` (edge-tts leve) ou `clone` (clonagem
+  local opcional). O seletor “Perfil de produção” aplica o modelo aprovado de uma vez.
+- **Duração da narração**: com edge-tts/clone, a timeline é reescalada para o tempo
+  real da fala — preservando 80/20 — em vez de cortar a narração no mux.
+- **QC final**: `POST /api/projects/{id}/qc` verifica streams/duração/resolução e
+  pode gerar folha de quadros; LUFS é opcional (`NATODARK_QC_LOUDNESS=1`). Nada disso
+  roda durante o render por padrão, para poupar CPU/RAM.
+- **Etapas do pipeline**: cada render grava um manifesto com hash SHA-256 de roteiro,
+  voz, timeline, MP4 final e QC (`GET /api/projects/{id}/pipeline`). É rastreabilidade,
+  não retomada automática: para trocar uma etapa, recompile.
+
 ## Arquitetura (o que roda onde)
 
 ```
