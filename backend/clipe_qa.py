@@ -55,6 +55,9 @@ def analisar(video: Path, passo: float = 1.5) -> Dict[str, Any]:
             if not _frame(video, t, imagem):
                 break
             resultado, _ = ocr(str(imagem))
+            from PIL import Image
+            with Image.open(imagem) as img:
+                largura_img, altura_img = img.size
             textos: List[Dict[str, Any]] = []
             for item in resultado or []:
                 try:
@@ -63,15 +66,20 @@ def analisar(video: Path, passo: float = 1.5) -> Dict[str, Any]:
                     continue
                 if confianca < 0.55:
                     continue
+                # Letra isolada na borda costuma ser ruído de OCR em camisa/
+                # arquibancada, não marca de canal nem legenda.
+                if len(str(texto).strip()) < 2:
+                    continue
                 ys = [float(p[1]) for p in caixa]
                 xs = [float(p[0]) for p in caixa]
-                y0 = min(ys) / 540.0
-                y1 = max(ys) / 540.0
-                x0 = min(xs) / 960.0
+                y0 = min(ys) / max(1, altura_img)
+                y1 = max(ys) / max(1, altura_img)
+                x0 = min(xs) / max(1, largura_img)
+                x1 = max(xs) / max(1, largura_img)
                 regiao = (
                     "topo" if y1 < 0.22 else
                     "rodape" if y0 > 0.74 else
-                    "lateral" if x0 < 0.06 or max(xs) / 960.0 > 0.94 else
+                    "lateral" if x0 < 0.06 or x1 > 0.94 else
                     "centro"
                 )
                 textos.append({

@@ -1,0 +1,59 @@
+[
+  {
+    "arquivo": "producao/joaquin_papa_teste/midia/ge_papa.mp4",
+    "duracao": 147.56,
+    "amostras": 74,
+    "marcas_detectadas": [
+      "Flamengo TV",
+      "yytransmitirle toda la energia y"
+    ],
+    "segundos_com_texto_borda": 62,
+    "janelas_limpas": [
+      {
+        "inicio": 20.5,
+        "fim": 20.5
+      },
+      {
+        "inicio": 38.5,
+        "fim": 38.5
+      },
+      {
+        "inicio": 50.5,
+        "fim": 50.5
+      },
+      {
+        "inicio": 54.5,
+        "fim": 56.5
+      },
+      {
+        "inicio": 60.5,
+        "fim": 60.5
+      },
+      {
+        "inicio": 68.5,
+        "fim": 68.5
+      },
+      {
+        "inicio": 94.5,
+        "fim": 94.5
+      },
+      {
+        "inicio": 98.5,
+        "fim": 98.5
+      },
+      {
+        "inicio": 102.5,
+        "fim": 102.5
+      },
+      {
+        "inicio": 126.5,
+        "fim": 126.5
+      },
+      {
+        "inicio": 140.5,
+        "fim": 140.5
+      }
+    ],
+    "cobertura_limpa": 1.4
+  }
+]

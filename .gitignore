@@ -38,7 +38,9 @@ frontend/build/
 # Producao local: mantem scripts e JSONs de controle, ignora midia gerada
 producao/**/*.mp4
 producao/**/*.mp3
+producao/**/*.m4a
 producao/**/*.jpg
+producao/**/*.png
 producao/**/*.log
 producao/**/concat_audio.txt
 producao/**/__pycache__/

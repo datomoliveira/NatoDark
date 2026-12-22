@@ -1,0 +1,114 @@
+[
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v01_papa.mp4",
+    "duracao": 6.1,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 78.7
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v02_lance.mp4",
+    "duracao": 6.0,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 80.0
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v03_papa.mp4",
+    "duracao": 6.1,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 78.7
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v04_lance.mp4",
+    "duracao": 6.0,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 80.0
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v05_papa.mp4",
+    "duracao": 6.1,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 78.7
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v06_papa.mp4",
+    "duracao": 6.1,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 78.7
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v07_papa.mp4",
+    "duracao": 6.1,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 78.7
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto/v08_papa.mp4",
+    "duracao": 6.1,
+    "amostras": 5,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 5.3
+      }
+    ],
+    "cobertura_limpa": 78.7
+  }
+]
