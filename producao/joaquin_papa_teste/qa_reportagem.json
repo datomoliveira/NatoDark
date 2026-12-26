@@ -1,0 +1,255 @@
+[
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r01_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r02_lance.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [
+      "OSportsbetio"
+    ],
+    "segundos_com_texto_borda": 3,
+    "janelas_limpas": [],
+    "cobertura_limpa": 0.0
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r03_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 2,
+    "janelas_limpas": [],
+    "cobertura_limpa": 0.0
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r04_lance.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [
+      "OSportsbetio",
+      "Sportsbetio"
+    ],
+    "segundos_com_texto_borda": 3,
+    "janelas_limpas": [],
+    "cobertura_limpa": 0.0
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r05_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r06_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r07_lance.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r08_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r09_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r10_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r11_lance.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [
+      "OSportsbeio",
+      "OSportsbetio"
+    ],
+    "segundos_com_texto_borda": 1,
+    "janelas_limpas": [],
+    "cobertura_limpa": 0.0
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r12_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r13_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r14_lance.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [
+      "Sportsbeti",
+      "Sportsbetio",
+      "Sportsbo"
+    ],
+    "segundos_com_texto_borda": 3,
+    "janelas_limpas": [],
+    "cobertura_limpa": 0.0
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r15_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r16_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r17_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r18_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  },
+  {
+    "arquivo": "producao/joaquin_papa_teste/pronto_v3/r19_papa.mp4",
+    "duracao": 5.3,
+    "amostras": 4,
+    "marcas_detectadas": [],
+    "segundos_com_texto_borda": 0,
+    "janelas_limpas": [
+      {
+        "inicio": 0.5,
+        "fim": 4.1
+      }
+    ],
+    "cobertura_limpa": 67.9
+  }
+]

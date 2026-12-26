@@ -33,16 +33,15 @@ def font(size: int, bold: bool = True):
 def fundo_noir() -> Image.Image:
     img = Image.new('RGB', (W, H), BG)
     d = ImageDraw.Draw(img)
-    # degradê sutil e linhas de estrutura
-    for y in range(0, H, 4):
-        k = y / H
-        c = (int(10 + 8 * k), int(11 + 9 * k), int(15 + 11 * k))
-        d.line([(0, y), (W, y)], fill=c, width=4)
-    d.rectangle([96, 110, 102, 1810], fill=CRIMSON)
-    d.rectangle([96, 110, 160, 116], fill=GOLD)
-    d.line([(120, 286), (W - 96, 286)], fill=(58, 34, 40), width=2)
-    d.line([(120, 1634), (W - 96, 1634)], fill=(58, 34, 40), width=2)
-    d.rectangle([W - 110, 1634, W - 96, 1648], fill=CRIMSON)
+    for y in range(H):
+        k = y / max(1, H - 1)
+        r = int(10 + 10 * k)
+        g = int(11 + 8 * k)
+        b = int(15 + 14 * k)
+        d.line([(0, y), (W, y)], fill=(r, g, b))
+    # detalhe mínimo
+    d.rectangle([96, 120, 100, 1800], fill=(120, 34, 44))
+    d.rectangle([96, 120, 168, 124], fill=GOLD)
     return img
 
 
@@ -51,16 +50,32 @@ def texto(draw: ImageDraw.ImageDraw, xy, txt: str, size: int, cor=INK,
     draw.multiline_text(xy, txt, font=font(size, bold), fill=cor, spacing=spacing)
 
 
+def quebra(texto_: str, largura: int = 18) -> str:
+    palavras = texto_.split()
+    linhas, atual, n = [], [], 0
+    for p in palavras:
+        add = len(p) + (1 if atual else 0)
+        if atual and n + add > largura:
+            linhas.append(' '.join(atual))
+            atual, n = [p], len(p)
+        else:
+            atual.append(p)
+            n += add
+    if atual:
+        linhas.append(' '.join(atual))
+    return '\n'.join(linhas)
+
+
 def slide(nome: str, foto: Path | None, kicker: str, titulo: str,
           subtitulo: str, rodape: str):
     img = fundo_noir()
     d = ImageDraw.Draw(img)
-    texto(d, (130, 150), kicker, 30, GOLD)
+    texto(d, (130, 170), kicker.upper(), 28, GOLD, spacing=6)
+
     if foto and foto.exists():
         with Image.open(foto) as f:
             f = f.convert('RGB')
             fw, fh = f.size
-            # recorta foto em 4:5, sem bordas de terceiros
             alvo = 4 / 5
             if fw / fh > alvo:
                 nw = int(fh * alvo)
@@ -68,24 +83,26 @@ def slide(nome: str, foto: Path | None, kicker: str, titulo: str,
                 f = f.crop((x0, 0, x0 + nw, fh))
             else:
                 nh = int(fw / alvo)
-                y0 = int((fh - nh) * 0.25)
+                y0 = int((fh - nh) * 0.18)
                 f = f.crop((0, y0, fw, min(fh, y0 + nh)))
-            f = f.resize((880, 1050), Image.LANCZOS)
-            f = ImageEnhance.Contrast(f).enhance(1.06)
-            img.paste(f, (130, 350))
+            f = f.resize((860, 980), Image.LANCZOS)
+            f = ImageEnhance.Contrast(f).enhance(1.05)
+            f = ImageEnhance.Color(f).enhance(0.92)
+            img.paste(f, (130, 280))
             d = ImageDraw.Draw(img)
-            d.rectangle([130, 350, 1010, 1400], outline=(86, 42, 48), width=3)
-            d.rectangle([130, 1388, 300, 1396], fill=CRIMSON)
-            texto(d, (130, 1445), titulo, 68, INK)
-            texto(d, (130, 1540), subtitulo, 34, MUTED, False)
+            d.rectangle([130, 280, 990, 1260], outline=(86, 42, 48), width=2)
+            d.rectangle([130, 1260, 990, 1600], fill=(16, 17, 22))
+            d.rectangle([130, 1260, 990, 1264], fill=CRIMSON)
+            texto(d, (160, 1325), quebra(titulo, 14), 72, INK, spacing=10)
+            texto(d, (160, 1495), quebra(subtitulo, 28), 34, MUTED, False, spacing=10)
+        texto(d, (130, 1700), quebra(rodape, 38), 28, (188, 184, 176), False, spacing=10)
     else:
-        d.rectangle([130, 400, 1010, 405], fill=CRIMSON)
-        texto(d, (130, 520), titulo, 92, INK, spacing=14)
-        texto(d, (130, 930), subtitulo, 48, GOLD, False, spacing=18)
-        d.rectangle([130, 1160, 1010, 1165], fill=(86, 42, 48))
-        texto(d, (130, 1230), rodape, 36, MUTED, False, spacing=14)
-    if foto and foto.exists():
-        texto(d, (130, 1680), rodape, 28, MUTED, False)
+        d.rectangle([130, 340, 990, 345], fill=CRIMSON)
+        texto(d, (130, 520), quebra(titulo, 8), 112, INK, spacing=10)
+        texto(d, (130, 980), quebra(subtitulo, 20), 52, GOLD, False, spacing=14)
+        d.rectangle([130, 1220, 990, 1224], fill=(86, 42, 48))
+        texto(d, (130, 1300), quebra(rodape, 30), 38, (188, 184, 176), False, spacing=14)
+
     destino = PRONTO / nome
     img.save(destino, optimize=True)
     print('SLIDE', destino, flush=True)
@@ -100,12 +117,16 @@ def run(cmd):
 def segmento_video(nome: str, origem: Path, inicio: float, duracao: float, tipo: str):
     """Recorta zona limpa, aplica motion e compõe no frame Noir vertical."""
     if tipo == 'papa':
-        # HD 1080x1920: corta topo (marca) e base (legendas/lower-thirds)
-        inner = 'crop=1080:979:0:269,scale=1456:1320,crop=1080:1320:188:0'
+        # HD 1080x1920: corta topo (marca) e base (legendas/lower-thirds), mantém preenchimento vertical
+        inner = 'crop=1080:1080:0:240,scale=1188:1188,crop=1080:1188:54:0'
+        out_size = '1080x1188'
+        overlay = '0:366'
     else:
-        # 854x480: corta placar/ads no topo e marca no rodapé, letterbox Noir
-        inner = 'crop=854:221:0:154,scale=1080:280'
-    # fundo Noir com linhas de acento + vídeo recortado por cima
+        # 854x480: recorte mais amplo para preencher a largura sem virar faixa fina
+        inner = 'crop=854:300:0:90,scale=1080:760'
+        out_size = '1080x760'
+        overlay = '0:580'
+    # fundo Noir + vídeo recortado por cima
     bg = fundo_noir()
     bg_path = PRONTO / '_fundo.png'
     bg.save(bg_path)
@@ -115,11 +136,9 @@ def segmento_video(nome: str, origem: Path, inicio: float, duracao: float, tipo:
         '-ss', f'{inicio:.2f}', '-t', f'{duracao:.2f}', '-i', str(origem),
         '-filter_complex',
         f'[1:v]trim=start=0:duration={duracao},setpts=PTS-STARTPTS,{inner},'
-        f"zoompan=z='1+0.05*on/{max(1,int(duracao*30))}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s="
-        + ('1080x1320' if tipo == 'papa' else '1080x280')
+        f"zoompan=z='1+0.04*on/{max(1,int(duracao*30))}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={out_size}"
         + '[cli];'
-        + ('[0:v][cli]overlay=0:300:shortest=1,format=yuv420p[out]' if tipo == 'papa'
-           else '[0:v][cli]overlay=0:820:shortest=1,format=yuv420p[out]'),
+        + f'[0:v][cli]overlay={overlay}:shortest=1,format=yuv420p[out]',
         '-map', '[out]', '-t', f'{duracao:.2f}', '-r', '30',
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
         '-pix_fmt', 'yuv420p', '-an', str(PRONTO / nome),
@@ -143,17 +162,20 @@ def main():
 
     # 3 slides (20% do tempo) com motion aplicado pelo compiler
     slide('i01_papa.png', BASE / 'fotos/papa_ge.jpg',
-          '11.12.2026  /  CONTRATO DE DOIS ANOS',
-          'JOAQUÍN PAPA', 'NOVO TÉCNICO DO FLAMENGO',
-          'URUGUAI  •  40 ANOS  •  VINHA DO INDEPENDIENTE DEL VALLE')
+          '11 de dezembro de 2026',
+          'Joaquín Papa',
+          'Novo técnico do Flamengo',
+          'Uruguaio, 40 anos. Contrato de dois anos.')
     slide('i02_estilo.png', BASE / 'fotos/papa_espn.jpg',
-          'IDENTIDADE  /  FÃ DE BIELSA',
-          'JOGO DE POSIÇÃO', 'POSSE  •  CONSTRUÇÃO PELO CHÃO  •  RECUPERAÇÃO RÁPIDA',
-          'PROTAGONISMO E PRESSÃO TRANSFORMADA EM MOTIVAÇÃO')
+          'Ideia de jogo',
+          'Jogo de posição',
+          'Posse, construção pelo chão e recuperação rápida.',
+          'Fã de Bielsa. Pressão vira motivação.')
     slide('i03_supercopa.png', None,
-          'PRIMEIRO GRANDE TESTE  /  2027',
-          '24.01.2027', 'FLAMENGO × PALMEIRAS',
-          'SUPERCOPA DO BRASIL  •  BRASÍLIA\n2021: FLA NOS PÊNALTIS  •  2023: PAL 4 × 3')
+          'Primeiro grande teste',
+          '24 de janeiro de 2027',
+          'Flamengo x Palmeiras • Brasília',
+          'Supercopa do Brasil. 2021: Flamengo nos pênaltis. 2023: Palmeiras 4 a 3.')
 
 
 if __name__ == '__main__':

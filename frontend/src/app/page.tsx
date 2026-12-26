@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import ThreeVideoStage, { StageSpec } from "@/components/ThreeVideoStage";
 import {
   Film,
   Image as ImageIcon,
@@ -291,6 +292,10 @@ export default function NatoDarkStudio() {
   const [cutterDuration, setCutterDuration] = useState<number>(0);
   const [cutterPreviewUrl, setCutterPreviewUrl] = useState<string | null>(null);
   const [cutterError, setCutterError] = useState<string | null>(null);
+
+  // Palco Three.js + montagem reportagem (vídeo → vídeo, sem slides)
+  const [showThreeStage, setShowThreeStage] = useState(false);
+  const [threeSpec, setThreeSpec] = useState<StageSpec | null>(null);
   
   // Cut Configuration
   const [cutStart, setCutStart] = useState<number>(0);
@@ -364,7 +369,9 @@ export default function NatoDarkStudio() {
             // Fetch final download URL
             const urlRes = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/download`);
             const urlData = await urlRes.json();
-            setCompiledVideoUrl(urlData.url);
+            setCompiledVideoUrl(
+          urlData.url?.startsWith("/") ? `${API_BASE}${urlData.url}` : urlData.url
+        );
             setVideoUnavailable(false);
           } else if (data.status === "rascunho") {
             // Reverted to draft means compile error
@@ -547,10 +554,44 @@ export default function NatoDarkStudio() {
       if (data.status === "pronto") {
         const urlRes = await fetch(`${API_BASE}/api/projects/${id}/download`);
         const urlData = await urlRes.json();
-        setCompiledVideoUrl(urlData.url);
+        setCompiledVideoUrl(
+          urlData.url?.startsWith("/") ? `${API_BASE}${urlData.url}` : urlData.url
+        );
       }
     } catch (err) {
       showToast("error", "Erro ao carregar detalhes do projeto.");
+    }
+  };
+
+  // Monta timeline 100% vídeo→vídeo (cortes de 5s, sem slides)
+  const montarReportagemVideo = async () => {
+    if (!selectedProjectId) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/montar-reportagem`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ corte_segundos: 5.0 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Falha ao montar reportagem");
+      await handleSelectProject(selectedProjectId);
+      showToast("success", `Reportagem montada: ${data.blocos} cortes de 5s, ${data.videos_distintos} vídeos distintos, sem slides.`);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro ao montar reportagem.");
+    }
+  };
+
+  // Abre o palco Three.js com a especificação do projeto
+  const abrirPalcoThree = async () => {
+    if (!selectedProjectId) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/projects/${selectedProjectId}/three-stage`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Falha ao abrir palco 3D");
+      setThreeSpec(data);
+      setShowThreeStage(true);
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : "Erro ao abrir palco 3D.");
     }
   };
 
@@ -1638,6 +1679,12 @@ export default function NatoDarkStudio() {
                   </div>
 
                   <div className="nd-section-actions">
+                    <button type="button" onClick={montarReportagemVideo} className="nd-btn">
+                      <Film className="h-4 w-4" aria-hidden="true" /> Reportagem 5s
+                    </button>
+                    <button type="button" onClick={abrirPalcoThree} className="nd-btn nd-btn-accent">
+                      <Sparkles className="h-4 w-4" aria-hidden="true" /> Palco 3D
+                    </button>
                     <button type="button" onClick={saveProjectChanges} className="nd-btn">
                       Salvar alterações
                     </button>
@@ -3135,6 +3182,9 @@ export default function NatoDarkStudio() {
         </ModalFrame>
       )}
 
+      {showThreeStage && threeSpec && (
+        <ThreeVideoStage spec={threeSpec} onClose={() => setShowThreeStage(false)} />
+      )}
     </div>
   );
 }

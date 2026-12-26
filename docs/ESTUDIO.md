@@ -350,6 +350,20 @@ A análise completa de viabilidade, licença, custo e hardware está em
 - **Desligadas por licença**: Demucs (pesos sem licença clara) e Depth Anything
   Base/Large (CC-BY-NC). Não usar em vídeo monetizado.
 
+## Reportagem vídeo → vídeo e palco Three.js
+
+- Perfil `reportagem_video`: **sem slides**, 100% vídeo, corte seco a cada 5 s
+  entre clipes diferentes (sem repetição consecutiva); detalhes em
+  `docs/PADRAO-REPORTAGEM.md`.
+- `POST /api/projects/{id}/montar-reportagem` monta a timeline; opcionalmente
+  recebe `{"keys":[...],"corte_segundos":5.0}` para escolher os clipes.
+- `GET /api/projects/{id}/three-stage` devolve a especificação determinística
+  (câmera, shader, timings, áudio) para `ThreeVideoStage.tsx` (Three.js no
+  navegador: `WebGLRenderer` + `VideoTexture` + `ShaderMaterial`).
+- `POST /api/projects/{id}/three-stage/render` recebe a gravação WebM do palco
+  e converte localmente para o MP4 final via FFmpeg.
+- Na UI: botões **Reportagem 5s** e **Palco 3D** no editor do projeto.
+
 ## Validação executada
 
 - `py_compile` + `import main`: OK — **38 rotas** API.

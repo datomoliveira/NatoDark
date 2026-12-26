@@ -42,6 +42,7 @@ import youtube_api
 import youtube_clips
 import local_tools
 import production_profile
+import three_stage
 import voice_studio
 import render_qc
 import pipeline_manifest
@@ -319,6 +320,10 @@ class ModelHealthRequest(BaseModel):
 
 class CompileRequest(BaseModel):
     engine: Optional[str] = None
+
+class ReportagemRequest(BaseModel):
+    keys: Optional[List[str]] = None
+    corte_segundos: float = 5.0
 
 RENDER_ENGINES = ("ffmpeg", "hyperframes")
 
@@ -918,6 +923,41 @@ def aplicar_perfil(id: str, body: ProfileRequest):
             body.perfil, body.duracao_alvo or 0, perfil.get("formato", "standard")
         ),
     }
+
+@app.post("/api/projects/{id}/montar-reportagem")
+def montar_reportagem_endpoint(id: str, body: ReportagemRequest = ReportagemRequest()):
+    """Monta timeline 100% vídeo→vídeo, cortes de 5s, sem slides nem repetições."""
+    try:
+        return three_stage.montar_timeline_reportagem(
+            id, keys=body.keys, corte=body.corte_segundos
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+@app.get("/api/projects/{id}/three-stage")
+def obter_especificacao_three(id: str):
+    """Especificação determinística do palco Three.js para animar os vídeos."""
+    try:
+        return three_stage.gerar_especificacao_cena(id)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+@app.post("/api/projects/{id}/three-stage/render")
+async def salvar_render_three_endpoint(id: str, file: UploadFile = File(...)):
+    """Recebe o WebM gravado no palco Three.js e publica o MP4 final local."""
+    try:
+        conteudo = await file.read()
+        narracao = None
+        projeto = get_project(id)
+        if projeto and projeto.get("audio_file"):
+            narracao = os.path.join(os.path.dirname(__file__), "temp", id, "narracao_three.mp3")
+            os.makedirs(os.path.dirname(narracao), exist_ok=True)
+            download_file(projeto["audio_file"], narracao)
+        return three_stage.salvar_render_three(id, conteudo, narracao)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    except Exception as err:
+        raise HTTPException(status_code=500, detail=f"Falha ao converter render Three.js: {err}")
 
 def _video_final_local(id: str) -> str:
     projeto = get_project(id)
